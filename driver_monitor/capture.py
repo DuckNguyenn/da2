@@ -7,6 +7,7 @@ import threading
 import time
 import cv2
 import json
+from urllib.parse import urlsplit
 from math import isfinite
 
 
@@ -18,8 +19,21 @@ class Frame:
     index: int
 
 
+def is_network_source(source):
+    try:
+        return urlsplit(str(source)).scheme == 'camera+http'
+    except ValueError:
+        return str(source).lstrip(''.join(chr(i) for i in range(33))).lower().startswith('camera+http:')
+
+
 class Capture:
     def __init__(self, source, width=640, height=480):
+        self._remote = None
+        if is_network_source(source):
+            from .network_capture import NetworkCapture
+            self._remote = NetworkCapture(str(source))
+            self.live, self.eof, self.error, self.fps = True, False, None, 0.
+            return
         self.live = str(source).isdigit() or str(source).startswith("/dev/video")
         source = int(source) if str(source).isdigit() else str(source)
         backend = cv2.CAP_DSHOW if self.live and platform.system() == "Windows" else cv2.CAP_V4L2 if self.live and platform.system() == "Linux" else cv2.CAP_ANY
@@ -81,6 +95,10 @@ class Capture:
             self.capture.release()
 
     def read(self, timeout=0.15):
+        if self._remote is not None:
+            packet = self._remote.read(timeout)
+            self.error = self._remote.error
+            return packet
         if self.live:
             try:
                 return self._queue.get(timeout=timeout)
@@ -113,6 +131,9 @@ class Capture:
         return packet
 
     def close(self):
+        if self._remote is not None:
+            self._remote.close()
+            return
         self._stop.set()
         if self._thread:
             self._thread.join(timeout=1.0)

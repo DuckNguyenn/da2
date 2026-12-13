@@ -1,0 +1,33 @@
+{
+  "target_platform": "rk3576",
+  "host": {
+    "system": "Linux",
+    "machine": "x86_64",
+    "python": "3.11.14",
+    "versions": {
+      "torch": "2.4.0+cpu",
+      "onnx": "1.17.0",
+      "rknn-toolkit2": "2.3.2"
+    }
+  },
+  "models": {
+    "eye": {
+      "file": "best_eye.rknn",
+      "sha256": "06bfaa620e01b7595da5c7e5232af843386d51ef21ce6a44e84af21c27f1a2a4",
+      "target_platform": "rk3576",
+      "quantization": "none",
+      "toolkit_version": "2.3.2"
+    },
+    "yawn": {
+      "file": "best_yawn.rknn",
+      "sha256": "4905cb58fd42ef62347c121295ed89f767d100827de9d3ca419913e70a7f9196",
+      "target_platform": "rk3576",
+      "quantization": "none",
+      "toolkit_version": "2.3.2"
+    }
+  },
+  "conversion_passed": true,
+  "npu_inference_tested": false,
+  "accuracy_tested": false,
+  "physical_board_tested": false
+}

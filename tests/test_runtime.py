@@ -12,6 +12,18 @@ from driver_monitor.runtime import run
 
 
 class RuntimeTests(unittest.TestCase):
+    def test_network_source_credentials_are_rejected_before_journaling(self):
+        for prefix in ('camera+http', 'CAMERA+HTTP', '  camera+http'):
+            with self.subTest(prefix=prefix), tempfile.TemporaryDirectory() as directory:
+                config = Config(log_dir=Path(directory) / 'logs')
+                with patch('driver_monitor.runtime.Classifier') as model:
+                    with self.assertRaises((ValueError, RuntimeError)):
+                        run(config, prefix + '://user:private_password@127.0.0.1:8766')
+                    model.assert_not_called()
+                if config.log_dir.exists():
+                    for file in config.log_dir.iterdir():
+                        self.assertNotIn('private_password', file.read_text())
+
     def test_display_and_dashboard_receive_the_same_annotated_driver_monitor_frame(self):
         source_frame = np.full((480, 640, 3), 90, np.uint8)
         sent, displayed = [], []

@@ -6,8 +6,9 @@
 - Model mắt và ngáp của lượt 06/12 đã chuyển RKNN FP16 cho RK3576 bằng Toolkit2 2.3.2 trên Kaggle Linux.
 - Simulator khớp nhãn ONNX 16/16 mẫu mắt và 30/30 mẫu ngáp. Sai lệch xác suất lớn nhất lần lượt 0,00071233 và 0,00075073.
 - YuNet chạy CPU, hai classifier dùng NPU. Ngưỡng ngáp và nhắm mắt giữ theo profile đã chọn.
-- Radxa đang tắt. Chưa đo NPU hay camera thực tế. Hướng dẫn và bằng chứng ở [gói NPU](../../reports/npu_20261207/README.md).
+- Log người dùng 10/12 sau hướng dẫn cập nhật: hai classifier RKNN suy luận thành công, Inference smoke passed; Lite2/runtime 2.3.2, driver 0.9.8. Serve mở được nhưng V4L2 không mở được /dev/video0; chưa xác minh khung hình/FPS. Xem [chẩn đoán và bước tiếp](../../reports/npu_20261207/SCMI_FIX_20261210.md).
 - Gói có tools/check_rknn_board.py để đối chiếu blob RKNN với ONNX và lưu thời gian classifier trên bo.
+- Khi camera cắm laptop: dùng [camera qua SSH](../guides/CAMERA_LAPTOP_RADXA.md); NPU vẫn chạy trên Radxa. Đã kiểm camera laptop qua localhost, chưa kiểm SSH/NPU với nguồn này.
 ## Mốc thực tế
 
 Đọc [bằng chứng setup](../evidence/2026-10-15-radxa-setup.md) trước khi dùng kết quả từ runbook cũ.

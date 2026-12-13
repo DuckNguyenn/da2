@@ -5,7 +5,7 @@ import json
 import platform
 from pathlib import Path
 from .evaluation import save_report
-from .models import artifact_path, read_manifest, sha256
+from .models import artifact_path, read_manifest, sha256, validate_config_manifest_roi
 
 
 def preflight_report(config, output):
@@ -29,6 +29,7 @@ def preflight_report(config, output):
     checks = {}
     try:
         manifest = read_manifest(config.manifest)
+        validate_config_manifest_roi(config, manifest)
         for name, spec in manifest["classifiers"].items():
             try:
                 artifact_path(config.manifest, spec["artifacts"][config.backend])

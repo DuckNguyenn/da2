@@ -42,7 +42,22 @@ def read_manifest(path):
                 raise ValueError("multi-view yawning requires manifest v2 and max_yawn aggregation")
         elif spec.get("view_aggregation") is not None:
             raise ValueError("single-view classifiers must not declare view aggregation")
+        roi_mode = spec.get("roi_mode")
+        allowed_roi = (None, "legacy", "stable_aligned") if name == "eye" else (None, "face", "mouth_square")
+        if roi_mode not in allowed_roi:
+            raise ValueError(f"unsupported {name} roi_mode: {roi_mode!r}")
     return manifest
+
+
+def validate_config_manifest_roi(config, manifest):
+    """Reject configs whose ROI mode conflicts with a manifest's declared roi_mode."""
+    classifiers = manifest.get("classifiers", {})
+    eye_req = classifiers.get("eye", {}).get("roi_mode")
+    if eye_req is not None and config.eye_roi_mode != eye_req:
+        raise ValueError(f"Config eye_roi_mode={config.eye_roi_mode!r} does not match manifest eye roi_mode={eye_req!r}")
+    yawn_req = classifiers.get("yawn", {}).get("roi_mode")
+    if yawn_req is not None and config.yawn_roi_mode != yawn_req:
+        raise ValueError(f"Config yawn_roi_mode={config.yawn_roi_mode!r} does not match manifest yawn roi_mode={yawn_req!r}")
 
 
 def artifact_path(manifest_path, artifact):

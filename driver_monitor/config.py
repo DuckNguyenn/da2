@@ -30,6 +30,8 @@ class Config:
     eye_motion_max_roll_degrees: float = 3.0
     eye_motion_mode: str = "geometry"
     eye_motion_smoothing_seconds: float = 0.0
+    eye_roi_mode: str = "legacy"
+    yawn_roi_mode: str = "face"
     min_face_size: int = 80
     min_eye_width: int = 12
     min_brightness: float = 25.0
@@ -79,6 +81,10 @@ class Config:
             raise ValueError("invalid eye motion limits")
         if self.eye_motion_mode not in ("geometry", "pose"):
             raise ValueError("eye_motion_mode must be geometry or pose")
+        if self.eye_roi_mode not in ("legacy", "stable_aligned"):
+            raise ValueError("eye_roi_mode must be legacy or stable_aligned")
+        if self.yawn_roi_mode not in ("face", "mouth_square"):
+            raise ValueError("yawn_roi_mode must be face or mouth_square")
         smoothing = self.eye_motion_smoothing_seconds
         if (isinstance(smoothing, bool) or not isinstance(smoothing, (int, float))
                 or not isfinite(smoothing) or not 0 <= smoothing <= self.monitor.max_frame_gap_seconds):
@@ -89,10 +95,14 @@ class Config:
         if self.monitor.yawn_strong_probability is None:
             values["monitor"].pop("yawn_strong_probability")
             values["monitor"].pop("yawn_strong_seconds")
-        # Preserve fingerprints of profiles using the original geometry policy.
+        # Preserve fingerprints of profiles using the original geometry/ROI policy.
         if self.eye_motion_mode == "geometry" and not self.eye_motion_smoothing_seconds:
             values.pop("eye_motion_mode")
             values.pop("eye_motion_smoothing_seconds")
+        if self.eye_roi_mode == "legacy":
+            values.pop("eye_roi_mode")
+        if self.yawn_roi_mode == "face":
+            values.pop("yawn_roi_mode")
         for key in ("auto_glasses", "eyewear_manifest", "glasses_eye_manifest"):
             values.pop(key)
         if self.auto_glasses:

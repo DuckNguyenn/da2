@@ -8,10 +8,10 @@ import cv2
 import numpy as np
 
 from .alerting import NullAlertSink, SerialAlertSink
-from .capture import Capture
+from .capture import Capture, is_network_source
 from .core import Monitor, Observation
 from .journal import Journal
-from .models import Classifier, read_manifest, sha256
+from .models import Classifier, read_manifest, sha256, validate_config_manifest_roi
 from .overlay import draw_overlay
 from .vision import Vision, orient_frame
 from .eyewear import EyeRouter, read_eyewear_manifest
@@ -57,9 +57,13 @@ def run(config, source, duration=0.0, observer=None, stop_event=None):
     began = time.monotonic()
     first_timestamp = last_timestamp = None
     try:
+        if is_network_source(source):
+            from .network_capture import camera_url
+            camera_url(str(source))  # Validate before a URL can enter startup logs.
         # Startup failures must leave evidence even when a model or camera never opens.
         journal = Journal(config.log_dir, {"source": str(source), "config": asdict(config)}, event_name="startup")
         publish("start", journal.session, {"source": str(source), "config": asdict(config), "backend": config.backend})
+        validate_config_manifest_roi(config, read_manifest(config.manifest))
         vision = Vision(config)
         eye = Classifier(config.manifest, "eye", config.backend, config.cpu_threads)
         classifiers.append(eye)

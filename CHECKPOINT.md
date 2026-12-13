@@ -1,38 +1,26 @@
-﻿# Checkpoint bàn giao — 2026-12-08, Asia/Bangkok
+# Checkpoint bàn giao — 2026-12-13, Asia/Bangkok
 
 ## Hiện tại
 
-- NPU: reports/npu_20261207/README.md. KiCad: esp32_buzzer_idf/kicad/devkitc_v4/.
+- **AB-V2 Glasses (13/12)**: Mắt fine-tune thêm kính FL3D (`eye_yawn_ab_v2_glasses/`, `fl3d_glasses` test `79,06%→91,56%`, non-glasses không đổi), convert RK3576 RKNN FP16 (`30/30` mắt + `30/30` ngáp PASS, `reports/ab_v2_glasses_20261213/simulator.json`). PC `configs/camera_pc_ab_v2.yaml`; Radxa NPU `configs/camera_radxa_npu_ab_v2.yaml` + `dist/DA2-npu-ab-v2-glasses.zip` (`verify_bundle` PASS kèm web API smoke). Chưa test phần cứng thật trên bo/camera/ESP32.
+- **AB-V2 (13/12)**: Candidate `models/eye_yawn_ab_v2/` (`eye_roi_mode: stable_aligned`, `yawn_roi_mode: mouth_square`, `yawn_strong: 0.80/1.1s`), PC `configs/camera_pc_ab_v2.yaml`, Radxa NPU `configs/camera_radxa_npu_ab_v2.yaml` + `dist/DA2-npu-ab-v2.zip` (`verify_bundle` PASS, simulator 20/20 mắt + 30/30 ngáp). Replay `04_talking`: 2→0 FP; test `yawdd_dash`: 95,58%; mắt `cew`: 100%, `static`: 100%, `roi`: 97,10%. Chưa test camera/bo Radxa thật. Chi tiết: `reports/ab_v2_20261212/REPORT.md`.
+
+- NPU cũ: reports/npu_20261207/SCMI_FIX_20261210.md (NPU OK; camera lỗi). KiCad: esp32_buzzer_idf/kicad/devkitc_v4/.
 
 - Chưa chạy: docs/superpowers/plans/2026-12-02-kiem-thu-da2.md.
 
-- Giữ `configs/camera_pc_eye_yawn_win104001_v2_pose.yaml`. Ngáp 2/8. Ngước: `reports/eye_up_dec02/evaluation.json`.
-- Mắt 12/15 nhắm, 33/33 mở (cùng phiên). `reports/eye_up_222509/diagnostic.json`.
+- Bàn giao 10/12: reports/HANDOFF_RADXA_WEB_ACCURACY_20261210.md; video: reports/evaluation_20261210_211915/REVIEW.md.
 
-- 25/11 [bố cục](docs/REPOSITORY_STRUCTURE.md), [kho cũ](Luu_tru/README.md). 52 test đạt, ONNX/web trên PC.
+- 25/11 [bố cục](docs/REPOSITORY_STRUCTURE.md), [kho cũ](Luu_tru/README.md). 29/11 [README](README.md) trên `main` tại `0764e0e`.
+- 30/11: `BaocaoDA/DA2_demo_hinh_4-1_moi.docx` sửa Chương 1–4, giữ Chương 5.
+- 13/11: ACK COM5 PASS theo log người dùng; còi/watchdog chưa xác nhận ([esp32-alerts](docs/features/esp32-alerts.md)).
+- 07/11: [profile pose](configs/camera_video_pose_candidate.yaml) clip 01: 0→3 blink ([chi tiết](docs/evidence/2026-11-07-eye-motion-candidate.json)).
+- Cam laptop: docs/guides/CAMERA_LAPTOP_RADXA.md (chưa thử SSH thật).
 
-- Radxa: `/root/DA2`, gói `dist/DA2.zip`. CSV 053127: 13+11 chu kỳ, 2 blink; thử `configs/dv20-blink-pose.yaml`.
-- 18/11 yawn: `.cache/yawn_radxa_20261118/KET_QUA.md` (Kaggle COMPLETE v1).
-- 29/11: [README](README.md) và 2 sơ đồ đã lên `main` tại `0764e0e`.
-- 30/11: `BaocaoDA/DA2_demo_hinh_4-1_moi.docx` sửa Chương 1–4, đổi ảnh trang 31; giữ Chương 5.
-- 13/11: ACK COM5 PASS theo log người dùng; còi/watchdog chưa xác nhận. [Chi tiết](docs/features/esp32-alerts.md).
-- 07/11: [profile pose thử nghiệm](configs/camera_video_pose_candidate.yaml) giảm chặn, clip 01: 0→3 blink. [Chi tiết](docs/evidence/2026-11-07-eye-motion-candidate.json); chưa test camera.
-- [Feature](CONTEXT-MAP.md).
+## Xuất bản GitHub và ESP-IDF ngày 28/10
 
-## Xuất bản GitHub ngày 28/10
-
-- Người dùng yêu cầu commit/push, chỉ loại file có tên chứa `prompt` (không phân biệt hoa/thường).
-- Theo yêu cầu: báo cáo có ảnh mặt giữ ở máy, cùng dataset/cache/thông tin đăng nhập.
-- Bản stage: 214 test Python (188 đạt, 26 skip dữ liệu/model cục bộ); 10 test client, 3 test web, TypeScript/build PASS. Không kiểm tra phần cứng.
-- Đã sửa fixture phụ thuộc cache riêng, kiểm tra guard trên cây stage và danh sách loại trừ. [Bằng chứng](docs/evidence/2026-10-28-github-publish.json). Nhánh xuất bản `feature/lan-dashboard-ios`; xem `git log -1` và `git status -sb` để kiểm tra mốc/upstream.
-
-## Chốt công cụ ESP32 và hướng dẫn chạy ngày 28/10
-
-- Người dùng xác nhận nạp bằng **ESP-IDF**, không dùng Arduino IDE; giữ quyết định này khi viết Chương 4 và hướng dẫn vận hành.
-- Theo yêu cầu mới, đã tạo [esp32_buzzer_idf](esp32_buzzer_idf/README.md), build ESP-IDF 5.5.4 target ESP32 thành công; `.ino` giữ tham khảo.
-- Đối chiếu netlist tham khảo `ESP32_WROOM32_NATIVE`: GPIO25 active HIGH → R1 820 Ω → BC337; UART0 TX1/RX3. Không xác nhận mạch đã lắp.
-- 7 test lõi C/host PASS: ACK, timeout 2 s, framing, lỗi UART, tràn dòng và bộ đếm. Chưa flash/đo còi; đóng monitor trước khi host mở COM.
-- [Bằng chứng IDF](docs/evidence/2026-10-28-esp-idf.json); binary ở `esp32_buzzer_idf/build/`, log ở `.cache/esp32-idf-review/`. Code/docs mới chưa commit.
+- Chỉ loại file chứa `prompt`; giữ báo cáo có ảnh mặt, dataset/cache/token tại máy. [Bằng chứng](docs/evidence/2026-10-28-github-publish.json).
+- Chốt nạp ESP32 bằng **ESP-IDF 5.5.4** ([esp32_buzzer_idf](esp32_buzzer_idf/README.md)); GPIO25 → R1 820 Ω → BC337, UART0 TX1/RX3; 7 test lõi C/host PASS, chưa flash/đo còi ([bằng chứng IDF](docs/evidence/2026-10-28-esp-idf.json)).
 
 ## Quyết định viết báo cáo phải giữ
 

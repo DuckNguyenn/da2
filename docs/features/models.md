@@ -1,4 +1,4 @@
-﻿# Model và profile
+# Model và profile
 
 ## Kiến trúc đang sử dụng
 
@@ -17,6 +17,8 @@ Preprocessing RGB, resize cạnh ngắn/center crop, bilinear và normalization 
 | Ngáp của profile NPU | models/eye_yawn_npu_20261207/best_yawn.rknn, nguồn yawn_20261206 |
 | Auto-glasses | Opt-in, nhánh riêng; xem [glasses](glasses.md) |
 | Model trong ZIP NPU 07/12 | models/eye.rknn và models/yawn.rknn, FP16 RK3576 |
+| Candidate Direction A+B v2 (PC ONNX) | `configs/camera_pc_ab_v2.yaml` (`models/eye_yawn_ab_v2/manifest.json`) |
+| Candidate Direction A+B v2 (Radxa NPU) | `configs/camera_radxa_npu_ab_v2.yaml`, gói `dist/DA2-npu-ab-v2.zip` |
 
 Hash ONNX profile near/medium:
 
@@ -36,7 +38,9 @@ nhận artifact đúng hash trước khi chạy. Model RKNN nền cũ khác mode
 ## Kiểm tra
 
 ```bash
-python -m unittest tests.test_models_vision tests.test_eye_classifier -v
+python -m unittest tests.test_models_vision tests.test_eye_classifier tests.test_roi_ab -v
 ```
+
+Candidate `models/eye_yawn_ab_v2/manifest.json` khai báo opt-in `roi_mode` (`stable_aligned` cho mắt, `mouth_square` cho ngáp) và được đối chiếu tự động với `eye_roi_mode` / `yawn_roi_mode` trong `Config` trước khi mở camera. Báo cáo kiểm thử ONNX/replay/simulator RKNN ở `reports/ab_v2_20261212/REPORT.md` (chưa đo trên phần cứng Radxa thật).
 
 [Nguồn/giấy phép model](../../models/README.md), [hướng dẫn đầy đủ](../guides/README_DRIVER_MONITOR.md).

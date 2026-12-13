@@ -64,7 +64,7 @@ with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as bundle:
         if file.is_file():
             bundle.write(file, file.relative_to(ROOT).as_posix())
     # Keep entry points used by older setup instructions in the deployment ZIP.
-    for guide in ("README_DRIVER_MONITOR.md", "DEPLOY_RADXA.md", "DASHBOARD.md"):
+    for guide in ("README_DRIVER_MONITOR.md", "DEPLOY_RADXA.md", "DASHBOARD.md", "CAMERA_LAPTOP_RADXA.md"):
         rel = f"docs/guides/{guide}"
         bundle.write(ROOT / rel, rel)
         bundle.writestr(guide, f"[{guide}]({rel})\n")
@@ -73,7 +73,7 @@ with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as bundle:
         bundle.write(ROOT / rel, rel)
         bundle.writestr(f"requirements-{dependency}", f"-r {rel}\n")
     for name in ("HUONG_DAN_CHAY_CHUONG_TRINH.md", "models/yunet.source.json", "models/yunet.LICENSE", "models/README.md",
-                 "data_collection/README.md", "data_collection/annotations.template.csv", "tools/probe_camera.py", "tools/record_camera.py", "tools/test_esp32.py",
+                 "data_collection/README.md", "data_collection/annotations.template.csv", "tools/probe_camera.py", "tools/record_camera.py", "tools/test_esp32.py", "tools/stream_camera.py",
                  "radxa_rock4d/rknn_conversion/requirements-host.txt", "reports/BAO_CAO_GIAM_SAT_BUON_NGU_HOAN_THIEN.pdf", "reports/software_verification.json"):
         file = ROOT / name
         bundle.write(file, name)

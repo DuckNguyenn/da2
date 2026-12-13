@@ -157,6 +157,7 @@ esp32_buzzer_idf/managed_components/
 *.lck
 *-backups/
 esp32_buzzer_idf/kicad/*.zip
+esp32_buzzer_idf/kicad/*.rar
 
 # Public aggregate evidence for the current yawn and NPU candidates.
 !reports/npu_20261207/
@@ -173,3 +174,20 @@ reports/yawn_20261206/*
 !reports/yawn_20261206/public_evaluation.json
 !reports/yawn_20261206/public_video_replay.json
 !reports/yawn_20261206/bundle_verification.json
+
+# Local Direction A+B training workspaces and camera-derived NPU probes stay local.
+model_ab_backup/workspace/
+models/eye_yawn_ab_v2*/npu_probes.npz
+
+# Public aggregate evidence for Direction A+B v2 and FL3D clear-glasses RKNN models.
+!reports/ab_v2_20261212/
+reports/ab_v2_20261212/*
+!reports/ab_v2_20261212/REPORT.md
+!reports/ab_v2_20261212/README.md
+!reports/ab_v2_20261212/conversion.json
+!reports/ab_v2_20261212/simulator.json
+!reports/ab_v2_glasses_20261213/
+reports/ab_v2_glasses_20261213/*
+!reports/ab_v2_glasses_20261213/README.md
+!reports/ab_v2_glasses_20261213/conversion.json
+!reports/ab_v2_glasses_20261213/simulator.json

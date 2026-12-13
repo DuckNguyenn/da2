@@ -1,0 +1,161 @@
+{
+  "schema_version": 1,
+  "target_platform": "rk3576",
+  "detector": {
+    "file": "../face_detection_yunet_2023mar.onnx",
+    "sha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+    "source": "https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet",
+    "commit": "47534e27c9851bb1128ccc0102f1145e27f23f98",
+    "license": "MIT",
+    "input_size": 320
+  },
+  "classifiers": {
+    "eye": {
+      "classes": [
+        "Closed",
+        "Open"
+      ],
+      "input_size": 224,
+      "output": "probabilities",
+      "roi_mode": "stable_aligned",
+      "preprocessing": {
+        "color": "RGB",
+        "resize": "shorter_center_crop",
+        "resize_shorter": 224,
+        "interpolation": "bilinear",
+        "mean": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "std": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "reference_transform": "Compose(\n    Resize(size=224, interpolation=bilinear, max_size=None, antialias=True)\n    CenterCrop(size=(224, 224))\n    ToTensor()\n    Normalize(mean=tensor([0., 0., 0.]), std=tensor([1., 1., 1.]))\n)",
+      "checkpoint_ultralytics": "8.4.163",
+      "artifacts": {
+        "torch": {
+          "file": "best_eye.pt",
+          "sha256": "06241f210102c9ca419f7bee460106d3b200384157135c68f27867de552f3d37"
+        },
+        "onnx": {
+          "file": "best_eye.onnx",
+          "sha256": "61701a381dbd61861636688981741920f350752b51f17f487c4a63cb3f748b91"
+        },
+        "rknn": {
+          "file": "best_eye.rknn",
+          "sha256": "06bfaa620e01b7595da5c7e5232af843386d51ef21ce6a44e84af21c27f1a2a4",
+          "target_platform": "rk3576",
+          "quantization": "none",
+          "toolkit_version": "2.3.2",
+          "floating_point_type": "float16"
+        }
+      }
+    },
+    "yawn": {
+      "classes": [
+        "no_yawn",
+        "yawn"
+      ],
+      "input_size": 224,
+      "output": "probabilities",
+      "roi_mode": "mouth_square",
+      "preprocessing": {
+        "color": "RGB",
+        "resize": "shorter_center_crop",
+        "resize_shorter": 224,
+        "interpolation": "bilinear",
+        "mean": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "std": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "reference_transform": "Compose(\n    Resize(size=224, interpolation=bilinear, max_size=None, antialias=True)\n    CenterCrop(size=(224, 224))\n    ToTensor()\n    Normalize(mean=tensor([0., 0., 0.]), std=tensor([1., 1., 1.]))\n)",
+      "checkpoint_ultralytics": "8.4.163",
+      "artifacts": {
+        "torch": {
+          "file": "best_yawn.pt",
+          "sha256": "22370a9b1fba92b1bbf236a87f594652e012e685a84f8ab9686c6d3f2a8f4243"
+        },
+        "onnx": {
+          "file": "best_yawn.onnx",
+          "sha256": "a1eb67791f504b82f837f6ddd3bd13a48bbb704ff1817ed1d78e18a6e64a78f9"
+        },
+        "rknn": {
+          "file": "best_yawn.rknn",
+          "sha256": "4905cb58fd42ef62347c121295ed89f767d100827de9d3ca419913e70a7f9196",
+          "target_platform": "rk3576",
+          "quantization": "none",
+          "toolkit_version": "2.3.2",
+          "floating_point_type": "float16"
+        }
+      }
+    }
+  },
+  "export_versions": {
+    "torch": "2.11.0+cu130",
+    "ultralytics": "8.4.163",
+    "onnx": "1.19.1"
+  },
+  "deployment_validation": "Direction A+B v2 + FL3D clear-glasses Kaggle GPU fine-tune converted to RK3576 RKNN FP16 (simulator 30/30 eye incl. FL3D glasses + 30/30 yawn PASS). Pending physical Radxa camera + ESP32 acceptance.",
+  "refinement": {
+    "eye": {
+      "method": "FL3D clear-glasses fine-tune on top of ab_v2 best_eye.pt (unfreeze layers 6..9, differential LR 3e-5/3e-4, stable_aligned ROI)",
+      "best_epoch": 11,
+      "temperature": {
+        "applied": true,
+        "temperature": 1.1303483247756958,
+        "raw_nll": 0.3200324475765228,
+        "calibrated_nll": 0.3178621828556061
+      },
+      "onnx_parity": {
+        "samples": 32,
+        "max_abs_delta": 1.7583370208740234e-06,
+        "ir_version": 7,
+        "passed": true
+      }
+    },
+    "yawn": {
+      "method": "Direction A+B v2 (unfreeze layers 6..9, differential LR 5e-5/5e-4, mouth_square ROI, YawDD/GENKI/DA2 hard negatives)",
+      "best_epoch": 6,
+      "temperature": {
+        "applied": false,
+        "temperature": 1.0,
+        "raw_nll": 0.02420729212462902,
+        "calibrated_nll": 0.02420729212462902
+      },
+      "onnx_parity": {
+        "samples": 32,
+        "max_abs_delta": 6.631016731262207e-07,
+        "ir_version": 7,
+        "passed": true
+      }
+    }
+  },
+  "conversion_host": {
+    "system": "Linux",
+    "machine": "x86_64",
+    "python": "3.11.14",
+    "versions": {
+      "torch": "2.4.0+cpu",
+      "onnx": "1.17.0",
+      "rknn-toolkit2": "2.3.2"
+    }
+  },
+  "npu_conversion": {
+    "precision": "float16",
+    "toolkit_version": "2.3.2",
+    "quantization": false,
+    "report": "../../reports/ab_v2_glasses_20261213/simulator.json",
+    "physical_board_tested": false
+  }
+}

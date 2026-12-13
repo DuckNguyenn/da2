@@ -5,6 +5,7 @@ import numpy as np
 
 from .models import artifact_path, read_manifest
 from .eye_motion import EyeMotion
+from .roi_ab import eye_stable_crops, mouth_square_crop
 
 
 @dataclass
@@ -54,19 +55,34 @@ def crop_box(frame, cx, cy, width, height):
     return frame[y1:y2, x1:x2].copy(), box
 
 
-def face_crops(frame, face, config):
+def _full_face_crop(frame, face, config):
     x, y, w, h = map(float, face[:4])
+    return crop_box(frame, x + w / 2, y + h / 2, w * (1 + 2 * config.face_margin), h * (1 + 2 * config.face_margin))
+
+
+def face_crops(frame, face, config):
     # FaceDetectorYN: 4:6 = anatomical right, 6:8 = anatomical left.
     # Observation retains the driver's anatomical left/right order.
-    eyes = np.asarray(face[4:8], dtype=float).reshape(2, 2)[::-1]
-    d = float(np.linalg.norm(eyes[0] - eyes[1]))
-    if not np.isfinite(face).all() or d * config.eye_width_ratio < config.min_eye_width:
-        raise ValueError("invalid or tiny eye landmarks")
-    results = [crop_box(frame, *eye, d * config.eye_width_ratio, d * config.eye_height_ratio) for eye in eyes]
-    results.append(crop_box(frame, x + w / 2, y + h / 2, w * (1 + 2 * config.face_margin), h * (1 + 2 * config.face_margin)))
-    if any(crop.shape[0] < 4 or crop.shape[1] < config.min_eye_width for crop, _ in results[:2]):
-        raise ValueError("truncated eye crop")
-    return tuple(r[0] for r in results), tuple(r[1] for r in results)
+    if config.eye_roi_mode == "stable_aligned":
+        eye_crops, eye_boxes = eye_stable_crops(
+            frame, face, width_ratio=config.eye_width_ratio, height_ratio=config.eye_height_ratio,
+            min_eye_width=config.min_eye_width, align_roll=True,
+        )
+    else:
+        eyes = np.asarray(face[4:8], dtype=float).reshape(2, 2)[::-1]
+        d = float(np.linalg.norm(eyes[0] - eyes[1]))
+        if not np.isfinite(face).all() or d * config.eye_width_ratio < config.min_eye_width:
+            raise ValueError("invalid or tiny eye landmarks")
+        eye_results = [crop_box(frame, *eye, d * config.eye_width_ratio, d * config.eye_height_ratio) for eye in eyes]
+        if any(crop.shape[0] < 4 or crop.shape[1] < config.min_eye_width for crop, _ in eye_results):
+            raise ValueError("truncated eye crop")
+        eye_crops = tuple(r[0] for r in eye_results)
+        eye_boxes = tuple(r[1] for r in eye_results)
+    if config.yawn_roi_mode == "mouth_square":
+        yawn_crop, yawn_box = mouth_square_crop(frame, face)
+    else:
+        yawn_crop, yawn_box = _full_face_crop(frame, face, config)
+    return (*eye_crops, yawn_crop), (*eye_boxes, yawn_box)
 
 
 def iou(a, b):
@@ -130,13 +146,15 @@ class Vision:
         face = candidates[0]
         try:
             crops, boxes = face_crops(frame, face, c)
+            face_crop, face_box = (_full_face_crop(frame, face, c)
+                                   if c.yawn_roi_mode == "mouth_square" else (crops[2], boxes[2]))
         except ValueError:
             self.eye_motion.reset()
             return VisionResult("invalid_landmarks", metrics=detection_metrics, confidence=float(face[-1]),
                                 eye_quality="invalid_landmarks")
-        changed = self.previous_box is None or iou(self.previous_box, boxes[2]) < 0.2
-        self.previous_box = boxes[2]
-        metrics = {**detection_metrics, **quality_metrics(crops[2])}
+        changed = self.previous_box is None or iou(self.previous_box, face_box) < 0.2
+        self.previous_box = face_box
+        metrics = {**detection_metrics, **quality_metrics(face_crop)}
         eye_metrics = [quality_metrics(crop) for crop in crops[:2]]
         metrics["eye_brightness_min"] = min(m["brightness_median"] for m in eye_metrics)
         metrics["eye_sharpness_min"] = min(m["sharpness"] for m in eye_metrics)
