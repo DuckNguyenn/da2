@@ -1,0 +1,36 @@
+manifest: ../models/eye_yawn_ab_v2_glasses/manifest.json
+log_dir: ../logs
+backend: onnx
+width: 640
+height: 480
+min_sharpness: 8.0
+min_eye_sharpness: 6.0
+serial_port: null
+headless: false
+eye_roi_mode: stable_aligned
+yawn_roi_mode: mouth_square
+eye_motion_mode: pose
+eye_motion_smoothing_seconds: 0.1
+eye_motion_window_seconds: 0.3
+eye_motion_settle_seconds: 0.15
+eye_motion_max_shift_ratio: 0.3
+eye_motion_max_roll_degrees: 6.0
+auto_night: true
+night_manifest: ../models/eye_yawn_ab_v2_night/manifest.json
+night_enter_brightness: 65.0
+night_exit_brightness: 80.0
+night_confirm_seconds: 1.5
+behavior_analysis: true
+behavior_alert_escalation: true
+sequence_model: null
+monitor:
+  eye_event_open_seconds: 0.1
+  yawn_smoothing_seconds: 0.2
+  yawn_enter_probability: 0.65
+  yawn_exit_probability: 0.35
+  yawn_enter_seconds: 1.5
+  yawn_exit_seconds: 0.5
+  yawn_window_seconds: 60.0
+  yawn_min_count: 2
+  yawn_strong_probability: 0.80
+  yawn_strong_seconds: 1.1

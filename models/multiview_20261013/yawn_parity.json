@@ -1,8 +1,0 @@
-{
-  "samples": 32,
-  "max_probability_delta": 2.7474015951156616e-08,
-  "passed": true,
-  "onnx_ir": 7,
-  "onnx_version": "1.19.1",
-  "onnxruntime_version": "1.23.2"
-}

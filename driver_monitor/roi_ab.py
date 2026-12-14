@@ -1,5 +1,5 @@
 """Stabilized eye ROI and square mouth ROI matching Direction B training."""
-from math import atan2, ceil, degrees, hypot
+from math import atan2, ceil, cos, degrees, hypot, radians, sin
 import cv2
 import numpy as np
 
@@ -39,7 +39,16 @@ def rect_crop_padded(frame, cx, cy, width, height):
     return crop, (max(0, x1), max(0, y1), min(w, x2), min(h, y2))
 
 
-def mouth_square_crop(frame, face, margin_scale=1.0):
+def _face_roll_deg(face, max_roll=55.0):
+    rx, ry, lx, ly = map(float, face[4:8])
+    d = hypot(lx - rx, ly - ry)
+    if d <= 1e-3:
+        return 0.0
+    limit = float(max_roll)
+    return max(-limit, min(limit, degrees(atan2(ly - ry, lx - rx))))
+
+
+def mouth_square_crop(frame, face, margin_scale=1.0, align_roll=True, max_roll=55.0):
     """Lower-face square ROI anchored on mouth corners and face height for jaw clearance."""
     x, y, w, h = map(float, face[:4])
     if not np.isfinite(face).all() or w <= 0 or h <= 0:
@@ -47,8 +56,22 @@ def mouth_square_crop(frame, face, margin_scale=1.0):
     mx1, my1, mx2, my2 = map(float, face[10:14])
     mcx, mcy = (mx1 + mx2) / 2.0, (my1 + my2) / 2.0
     mw = hypot(mx2 - mx1, my2 - my1)
-    cy = mcy + 0.08 * h
     side = max(24.0, max(2.2 * mw, 0.72 * h) * float(margin_scale))
+    roll = _face_roll_deg(face, max_roll=max_roll) if align_roll else 0.0
+    if align_roll and abs(roll) >= 1.0:
+        rad = radians(roll)
+        cx_m = mcx - 0.08 * h * sin(rad)
+        cy_m = mcy + 0.08 * h * cos(rad)
+        patch_side = side * 1.5 + 8.0
+        patch, _ = square_crop_padded(frame, cx_m, cy_m, patch_side)
+        ph, pw = patch.shape[:2]
+        mat = cv2.getRotationMatrix2D((pw / 2.0, ph / 2.0), roll, 1.0)
+        rotated = cv2.warpAffine(patch, mat, (pw, ph), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+        crop, _ = square_crop_padded(rotated, pw / 2.0, ph / 2.0, side)
+        box = (max(0, int(cx_m - side / 2.0)), max(0, int(cy_m - side / 2.0)),
+               min(frame.shape[1], int(ceil(cx_m + side / 2.0))), min(frame.shape[0], int(ceil(cy_m + side / 2.0))))
+        return crop, box
+    cy = mcy + 0.08 * h
     return square_crop_padded(frame, mcx, cy, side)
 
 
@@ -65,7 +88,7 @@ def _rotated_eye_crop(frame, ex, ey, crop_w, crop_h, roll_deg):
 
 
 def eye_stable_crops(frame, face, width_ratio=0.8, height_ratio=0.6,
-                     min_scale_face_h_ratio=0.40, align_roll=True, min_eye_width=12):
+                     min_scale_face_h_ratio=0.40, align_roll=True, min_eye_width=12, max_roll=55.0):
     """Extract anatomical [left, right] eye crops with yaw scale floor and optional roll alignment."""
     x, y, w, h = map(float, face[:4])
     if not np.isfinite(face).all() or w <= 0 or h <= 0:
@@ -78,8 +101,7 @@ def eye_stable_crops(frame, face, width_ratio=0.8, height_ratio=0.6,
     crop_h = scale * float(height_ratio)
     if crop_w < min_eye_width or crop_h < 4:
         raise ValueError("eye crop too small")
-    raw_roll = degrees(atan2(ly - ry, lx - rx)) if d > 1e-3 else 0.0
-    roll = max(-25.0, min(25.0, raw_roll))
+    roll = _face_roll_deg(face, max_roll=max_roll)
     crops, boxes = [], []
     for ex, ey in ((lx, ly), (rx, ry)):
         if align_roll and abs(roll) >= 1.0:

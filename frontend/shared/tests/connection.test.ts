@@ -111,3 +111,21 @@ test('native preview lets a slow image load finish before asking for another fra
     assert.equal(source!.sequence,'2');
   }finally{stream.stop();t.mock.timers.reset();}
 });
+
+test('setLightingMode posts authenticated JSON mode updates', async(t) => {
+  const client = new ApiClient({server: 'http://127.0.0.1:8765', token: 'test-token-value'});
+  let seen: {url: string; init?: RequestInit} | null = null;
+  t.mock.method(globalThis, 'fetch', async (url: string, init?: RequestInit) => {
+    seen = {url, init};
+    return new Response(JSON.stringify({available: true, mode: 'night', branch: 'night'}), {
+      status: 200,
+      headers: {'Content-Type': 'application/json'},
+    });
+  });
+  const result = await client.setLightingMode('night');
+  assert.deepEqual(result, {available: true, mode: 'night', branch: 'night'});
+  assert.equal(seen?.url, 'http://127.0.0.1:8765/api/v1/lighting-mode');
+  assert.equal(seen?.init?.method, 'POST');
+  assert.equal(seen?.init?.body, '{"mode":"night"}');
+  assert.deepEqual(seen?.init?.headers, {Authorization: 'Bearer test-token-value', 'Content-Type': 'application/json'});
+});

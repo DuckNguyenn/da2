@@ -22,6 +22,9 @@ def main(argv=None):
                              help="experimental RGB eyewear routing; preserves this profile's base eye and yawn")
         runtime.add_argument("--eyewear-manifest")
         runtime.add_argument("--glasses-eye-manifest")
+        runtime.add_argument("--auto-night", action="store_true", default=None,
+                             help="auto-switch between day and night eye/yawn manifests using face brightness")
+        runtime.add_argument("--night-manifest")
         runtime.add_argument("--log-dir")
         runtime.add_argument("--esp32-port", dest="serial_port")
         runtime.add_argument("--headless", action="store_true", default=True if command == "serve" else None)
@@ -84,7 +87,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         if args.command in ("run", "serve"):
-            overrides = {k: getattr(args, k) for k in ("backend", "manifest", "log_dir", "serial_port", "headless", "max_frames", "rotation_degrees", "realtime", "auto_glasses", "eyewear_manifest", "glasses_eye_manifest")}
+            overrides = {k: getattr(args, k) for k in ("backend", "manifest", "log_dir", "serial_port", "headless", "max_frames", "rotation_degrees", "realtime", "auto_glasses", "eyewear_manifest", "glasses_eye_manifest", "auto_night", "night_manifest")}
             if args.display:
                 overrides["headless"] = False
             if args.duration < 0:

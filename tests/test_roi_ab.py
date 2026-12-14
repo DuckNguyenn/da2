@@ -4,6 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
+import cv2
 import numpy as np
 
 from driver_monitor.config import Config, load_config
@@ -105,6 +106,127 @@ class TestRoiAB(unittest.TestCase):
         self.assertEqual(rep["model_checks"]["eye"], "checksum_ok")
         self.assertEqual(rep["model_checks"]["yawn"], "checksum_ok")
         self.assertEqual(rep["model_checks"]["yunet"], "checksum_ok")
+
+    def test_eye_stable_crops_aligns_steep_roll_40_degrees(self):
+        frame = np.full((320, 320, 3), 60, dtype=np.uint8)
+        theta = np.deg2rad(40.0)
+        rx, ry = 130.0, 140.0
+        lx, ly = rx + 60.0 * np.cos(theta), ry + 60.0 * np.sin(theta)
+        # Draw 40-deg tilted bright horizontal-in-head-frame bars across both eyes.
+        for ex, ey in ((rx, ry), (lx, ly)):
+            for s in np.linspace(-18.0, 18.0, 73):
+                px = int(round(ex + s * np.cos(theta)))
+                py = int(round(ey + s * np.sin(theta)))
+                frame[py - 1:py + 2, px - 1:px + 2] = 220
+        face = np.array([90, 80, 130, 150, rx, ry, lx, ly, 160, 180, 140, 210, 180, 225, 0.99], dtype=float)
+        (left_c, right_c), _ = eye_stable_crops(frame, face, align_roll=True)
+        for crop in (left_c, right_c):
+            mid = crop.shape[0] // 2
+            center_band = float(crop[mid - 2:mid + 3, 10:-10].mean())
+            edge_band = float(np.concatenate([crop[:4, 10:-10], crop[-4:, 10:-10]], axis=0).mean())
+            self.assertGreater(center_band - edge_band, 80.0)
+
+    def test_mouth_square_crop_roll_aligned_and_upright_identical(self):
+        rng = np.random.default_rng(7)
+        upright_img = rng.integers(50, 210, (240, 240, 3), dtype=np.uint8)
+        upright_face = np.array([60, 40, 120, 140, 95, 90, 145, 90, 120, 115, 100, 145, 140, 145, 0.99], dtype=float)
+        c_aligned, b_aligned = mouth_square_crop(upright_img, upright_face, align_roll=True)
+        c_raw, b_raw = mouth_square_crop(upright_img, upright_face, align_roll=False)
+        np.testing.assert_array_equal(c_aligned, c_raw)
+        self.assertEqual(b_aligned, b_raw)
+
+        # 40-deg tilted bright line connecting mouth corners -> horizontal in aligned crop
+        tilted = np.full((320, 320, 3), 55, dtype=np.uint8)
+        theta = np.deg2rad(40.0)
+        rx, ry = 120.0, 100.0
+        lx, ly = rx + 60.0 * np.cos(theta), ry + 60.0 * np.sin(theta)
+        mx1, my1 = 135.0, 155.0
+        mx2, my2 = mx1 + 44.0 * np.cos(theta), my1 + 44.0 * np.sin(theta)
+        for s in np.linspace(-20.0, 20.0, 81):
+            px = int(round((mx1 + mx2) / 2.0 + s * np.cos(theta)))
+            py = int(round((my1 + my2) / 2.0 + s * np.sin(theta)))
+            tilted[py - 2:py + 3, px - 2:px + 3] = 225
+        face_t = np.array([80, 60, 150, 160, rx, ry, lx, ly, 160, 145, mx1, my1, mx2, my2, 0.99], dtype=float)
+        mcrop, mbox = mouth_square_crop(tilted, face_t, align_roll=True)
+        self.assertEqual(mcrop.shape[0], mcrop.shape[1])
+        self.assertEqual(len(mbox), 4)
+        # Mouth corners sit above shifted center (0.08 * h upward in aligned crop -> top half horizontal strip)
+        upper_row = int(round(mcrop.shape[0] / 2.0 - 0.08 * 160.0))
+        self.assertGreater(float(mcrop[upper_row - 2:upper_row + 3, 25:-25].mean()), 150.0)
+
+    def test_vision_adaptive_tilt_probe_and_ambiguity_guard(self):
+        from driver_monitor.eye_motion import EyeMotion
+
+        cfg = Config(eye_roi_mode="stable_aligned", yawn_roi_mode="mouth_square")
+        frame = np.full((480, 640, 3), 120, dtype=np.uint8)
+        # Put a non-uniform pattern on frame so sharpness >= 20
+        frame[::2, ::2] = 170
+        face_0_small = np.array([110, 90, 90, 120, 135, 130, 175, 130, 155, 155, 138, 182, 172, 182, 0.95], dtype=float)
+
+        vis = Vision.__new__(Vision)
+        vis.config = cfg
+        vis.previous_box = None
+        vis.eye_motion = EyeMotion(cfg)
+        calls = []
+
+        class FastDetector:
+            def detect(self, img):
+                calls.append(img.shape)
+                return 1, np.array([face_0_small], dtype=float)
+
+        vis.detector = FastDetector()
+        res_fast = vis.observe(frame, timestamp=0.1)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(res_fast.metrics["detector_rotation_degrees"], 0)
+        self.assertEqual(res_fast.quality, "usable")
+
+        # Simulate upright 0 deg returning weak 0.84 conf while +30 deg rotation returns crisp 0.94 upright face
+        calls.clear()
+        vis2 = Vision.__new__(Vision)
+        vis2.config = cfg
+        vis2.previous_box = None
+        vis2.eye_motion = EyeMotion(cfg)
+
+        class TiltedDetector:
+            def detect(self, img):
+                ys, xs = np.where((img[:, :, 2] > 230) & (img[:, :, 0] < 30))
+                ang = float(np.degrees(np.arctan2(160.0 - xs.mean(), 160.0 - ys.mean()))) if len(xs) else 0.0
+                calls.append(round(ang))
+                if abs(ang - 30.0) < 5.0:
+                    f = face_0_small.copy()
+                    f[-1] = 0.94
+                    return 1, np.array([f], dtype=float)
+                f = face_0_small.copy()
+                f[-1] = 0.84
+                return 1, np.array([f], dtype=float)
+
+        marked_frame = frame.copy()
+        # Red marker at (320, 120) maps to (160, 100) on 320x320 small (above center -> rotates left when angle=+30)
+        cv2.circle(marked_frame, (320, 120), 6, (0, 0, 255), -1)
+        vis2.detector = TiltedDetector()
+        res_tilt = vis2.observe(marked_frame, timestamp=0.1)
+        self.assertEqual(res_tilt.metrics["detector_rotation_degrees"], 30)
+        self.assertAlmostEqual(res_tilt.metrics["eye_roll_degrees"], 30.0, delta=2.0)
+
+        # Two upright faces must trigger ambiguous_faces in a single call
+        calls.clear()
+        vis3 = Vision.__new__(Vision)
+        vis3.config = cfg
+        vis3.previous_box = None
+        vis3.eye_motion = EyeMotion(cfg)
+        face_second = face_0_small.copy()
+        face_second[0] = 20.0
+        face_second[4:14:2] -= 90.0
+
+        class DualDetector:
+            def detect(self, _img):
+                calls.append(0)
+                return 2, np.array([face_0_small, face_second], dtype=float)
+
+        vis3.detector = DualDetector()
+        res_amb = vis3.observe(frame, timestamp=0.1)
+        self.assertEqual(res_amb.quality, "ambiguous_faces")
+        self.assertEqual(len(calls), 1)
 
 
 if __name__ == "__main__":

@@ -34,107 +34,44 @@ test-results/
 .dashboard-token
 !frontend/web/dist/
 
-# Training datasets and personal camera evidence stay on this machine.
+# Training datasets, experiments, reports, archives, and personal media stay local.
 kaggle_output/
-data_collection/videos/
-data_collection/eye_glasses/*
-!data_collection/eye_glasses/README.md
-!data_collection/eye_glasses/RGB_WORKFLOW.md
-data_collection/eye_medium/*
-!data_collection/eye_medium/README.md
-data_collection/multiview_20261013/
-data_collection/yawn_distance/*
-!data_collection/yawn_distance/README.md
-models/yawn_distance_candidate/
-models/yawn_near_medium_candidate/
-models/yawn_kaggle_near_medium/
-kaggle_upload/*
-!kaggle_upload/README.md
+data_collection/
+kaggle_upload/
+data_reviews/
+notebooks/
+camera_classical/
+model_ab_backup/
+yolo11_experiment/
+Gaze_Fixation/
+Head_Pose_Estimation/
+Modeling/
+BaocaoDA/
+Luu_tru/
+reports/
+report_assets/
+DA2_BAN_GIAO_DO_AN_VA_HOI_THOAI.md
+BAO_CAO_DA2_HE_THONG_GIAM_SAT_TAI_XE.docx
 *.avi
 *.mp4
 *.mov
 *.mkv
 *.timestamps.json
 *.jsonl
+*.docx
+*.pdf
 tests/fixtures/*
 !tests/fixtures/README.md
-BAO_CAO_DA2_HE_THONG_GIAM_SAT_TAI_XE.docx
-BaocaoDA/Tham_khao/Bao_cao_goc.docx
-# These local review documents include personal camera images.
-BaocaoDA/DA2_demo.docx
-BaocaoDA/DA2_demo_hieu_chinh_chuong_1-4.docx
-BaocaoDA/DA2_demo_hinh_4-1_moi.docx
-BaocaoDA/Hinh_4-1_Dashboard_Radxa.jpg
-BaocaoDA/Chuong2_test.docx
-BaocaoDA/Chuong3_test.docx
-BaocaoDA/Chuong3_test.md
 
-# Publish the current reports and selected aggregate evidence, not session logs.
-reports/*
-!reports/BAO_CAO_GIAM_SAT_BUON_NGU_HOAN_THIEN.md
-!reports/BLUR_REFINEMENT.md
-!reports/BAO_CAO_GIAM_SAT_BUON_NGU_HOAN_THIEN.docx
-!reports/BAO_CAO_GIAM_SAT_BUON_NGU_HOAN_THIEN.pdf
-!reports/BAO_CAO_GIAM_SAT_BUON_NGU_CHINH_SUA.docx
-!reports/BAO_CAO_GIAM_SAT_BUON_NGU_CHINH_SUA.pdf
-!reports/BAO_CAO_GIAM_SAT_BUON_NGU_CHINH_SUA.md
-!reports/THU_VIEN_HINH_THAM_KHAO.html
-!reports/NGUON_HINH_THAM_KHAO.md
-!reports/model_architecture_inventory.json
-!reports/eye_onnx_parity.json
-!reports/yawn_onnx_parity.json
-!reports/yawn_face_crop_test.json
-!reports/yawn_smile_refined_parity.json
-!reports/rknn_conversion.json
-!reports/rknn_simulator_smoke.json
-!reports/software_verification.json
-!reports/project_cleanup_checks.json
-!reports/github_repository_checks.json
-!reports/dashboard_verification/
-reports/dashboard_verification/*
-!reports/dashboard_verification/latest.json
-!reports/dashboard_verification/web-browser.json
-!reports/eye_classifier_verification.json
-!reports/eye_motion_verification.json
-!reports/camera_event_verification.json
-!reports/camera_quality_diagnosis.json
-!reports/smile_fix_verification.json
-!reports/yawn_camera_check/
-reports/yawn_camera_check/*
-!reports/yawn_camera_check/candidate.regression.png
-!reports/yawn_camera_check/candidate.regression.json
-!reports/yawn_camera_check/baseline.regression.json
-!reports/yawn_camera_check/yawn_onnx_parity.json
-
-# Aggregate blur measurements may be shared; source faces and replay logs stay local.
-!reports/blur_refinement/
-reports/blur_refinement/*
-!reports/blur_refinement/replay_comparison.json
-!reports/blur_refinement/ablation.png
-!reports/blur_refinement/pixel_regressions.json
-!reports/blur_refinement/software_verification.json
-
-# USB diagnostic aggregates contain no camera frames or session logs.
-!reports/usb_yawn_diagnosis/
-reports/usb_yawn_diagnosis/*
-!reports/usb_yawn_diagnosis/diagnosis.json
-!reports/usb_yawn_diagnosis/original_distance_check.json
-!reports/usb_yawn_diagnosis/original_raw_distance_check.json
-!reports/usb_yawn_diagnosis/original_raw_distance_check.png
-!reports/usb_yawn_diagnosis/usb_refinement.png
-!reports/usb_yawn_diagnosis/usb_low_angle.png
-!reports/usb_yawn_diagnosis/usb_lossless_check.png
-
-# Architecture drawings are included; screenshots with faces and render QA are local.
-report_assets/*
-!report_assets/architecture.png
-!report_assets/rknn.png
-!report_assets/project_report/
-!report_assets/humanized/
-!report_assets/web_references_20261024/
-!report_assets/model_architecture/
-report_assets/model_architecture/page_*.png
-report_assets/model_architecture/contact_sheet.png
+# Keep only the active runtime models (YuNet + Day/Glasses + Night/Haze).
+models/*
+!models/README.md
+!models/face_detection_yunet_2023mar.onnx
+!models/yunet.LICENSE
+!models/yunet.source.json
+!models/eye_yawn_ab_v2_glasses/
+!models/eye_yawn_ab_v2_night/
+models/eye_yawn_ab_v2*/npu_probes.npz
 
 # Android native output is regenerated from Expo config.
 frontend/mobile/android/
@@ -147,10 +84,6 @@ esp32_buzzer_idf/sdkconfig
 esp32_buzzer_idf/sdkconfig.old
 esp32_buzzer_idf/managed_components/
 
-# Archived local runs may contain personal media and machine-specific data.
-/Luu_tru/Cuc_bo/
-/Luu_tru/Bao_cao/Bao_cao_goc.docx
-
 # KiCad editor state and regenerated archives remain local.
 .history/
 *.kicad_prl
@@ -158,36 +91,3 @@ esp32_buzzer_idf/managed_components/
 *-backups/
 esp32_buzzer_idf/kicad/*.zip
 esp32_buzzer_idf/kicad/*.rar
-
-# Public aggregate evidence for the current yawn and NPU candidates.
-!reports/npu_20261207/
-reports/npu_20261207/*
-!reports/npu_20261207/README.md
-!reports/npu_20261207/conversion.json
-!reports/npu_20261207/simulator.json
-!reports/npu_20261207/status.json
-!reports/npu_20261207/bundle_verification.json
-!reports/yawn_20261206/
-reports/yawn_20261206/*
-!reports/yawn_20261206/REPORT.md
-!reports/yawn_20261206/training.json
-!reports/yawn_20261206/public_evaluation.json
-!reports/yawn_20261206/public_video_replay.json
-!reports/yawn_20261206/bundle_verification.json
-
-# Local Direction A+B training workspaces and camera-derived NPU probes stay local.
-model_ab_backup/workspace/
-models/eye_yawn_ab_v2*/npu_probes.npz
-
-# Public aggregate evidence for Direction A+B v2 and FL3D clear-glasses RKNN models.
-!reports/ab_v2_20261212/
-reports/ab_v2_20261212/*
-!reports/ab_v2_20261212/REPORT.md
-!reports/ab_v2_20261212/README.md
-!reports/ab_v2_20261212/conversion.json
-!reports/ab_v2_20261212/simulator.json
-!reports/ab_v2_glasses_20261213/
-reports/ab_v2_glasses_20261213/*
-!reports/ab_v2_glasses_20261213/README.md
-!reports/ab_v2_glasses_20261213/conversion.json
-!reports/ab_v2_glasses_20261213/simulator.json

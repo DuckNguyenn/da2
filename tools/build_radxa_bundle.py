@@ -25,19 +25,34 @@ manifest_path = source_config.manifest
 manifest = copy.deepcopy(read_manifest(manifest_path))
 manifest_origin = manifest_path.relative_to(ROOT).as_posix() if manifest_path.is_relative_to(ROOT) else manifest_path.name
 detector = manifest["detector"]
-artifacts = [(artifact_path(manifest_path, detector), "models/" + Path(detector["file"]).name)]
-detector["file"] = Path(detector["file"]).name
-for name, spec in manifest["classifiers"].items():
-    if args.backend not in spec["artifacts"]:
-        raise SystemExit(f"{name}: {args.backend} artifact missing; convert first")
-    selected = spec["artifacts"][args.backend]
-    packaged = name + Path(selected["file"]).suffix
-    artifacts.append((artifact_path(manifest_path, selected), "models/" + packaged))
-    spec["artifacts"] = {args.backend: {**selected, "file": packaged}}
-    if args.backend == "rknn":
-        reference = read_manifest(manifest_path)["classifiers"][name]["artifacts"]["onnx"]
-        artifacts.append((artifact_path(manifest_path, reference), "models/" + name + ".onnx"))
-        spec["artifacts"]["onnx"] = {**reference, "file": name + ".onnx"}
+detector_name = Path(detector["file"]).name
+artifacts = [(artifact_path(manifest_path, detector), "models/" + detector_name)]
+detector["file"] = detector_name
+
+
+def _collect_classifier_artifacts(target_manifest, target_manifest_path, dest_prefix):
+    orig = read_manifest(target_manifest_path)
+    for name, spec in target_manifest["classifiers"].items():
+        if args.backend not in spec["artifacts"]:
+            raise SystemExit(f"{name}: {args.backend} artifact missing; convert first")
+        selected = spec["artifacts"][args.backend]
+        packaged = name + Path(selected["file"]).suffix
+        artifacts.append((artifact_path(target_manifest_path, selected), dest_prefix + packaged))
+        spec["artifacts"] = {args.backend: {**selected, "file": packaged}}
+        if args.backend == "rknn":
+            reference = orig["classifiers"][name]["artifacts"]["onnx"]
+            artifacts.append((artifact_path(target_manifest_path, reference), dest_prefix + name + ".onnx"))
+            spec["artifacts"]["onnx"] = {**reference, "file": name + ".onnx"}
+
+
+_collect_classifier_artifacts(manifest, manifest_path, "models/")
+night_manifest_path = Path(source_config.night_manifest) if source_config.auto_night else None
+night_manifest = copy.deepcopy(read_manifest(night_manifest_path)) if source_config.auto_night else None
+if night_manifest is not None:
+    _collect_classifier_artifacts(night_manifest, night_manifest_path, "models/night/")
+    night_manifest["detector"]["file"] = "../" + detector_name
+    if night_manifest.get("npu_conversion"):
+        night_manifest["npu_conversion"]["report"] = "../../reports/rknn_night_simulator_smoke.json"
 path = Path(args.output).resolve()
 path.parent.mkdir(parents=True, exist_ok=True)
 web = ROOT / "frontend/web/dist"
@@ -82,6 +97,11 @@ with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as bundle:
                   headless=True, serial_port=None, realtime=False, max_frames=0)
     for key in ("auto_glasses", "eyewear_manifest", "glasses_eye_manifest"):
         config.pop(key)
+    if source_config.auto_night:
+        config["night_manifest"] = "../models/night/manifest.json"
+    else:
+        for key in ("auto_night", "night_manifest", "night_enter_brightness", "night_exit_brightness", "night_confirm_seconds"):
+            config.pop(key)
     portable_config = yaml.safe_dump(config, sort_keys=False, allow_unicode=True)
     bundle.writestr("configs/driver_monitor.yaml", portable_config)
     bundle.writestr("configs/camera_pc.yaml", portable_config)
@@ -89,11 +109,14 @@ with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as bundle:
     if portable_manifest.get("npu_conversion"):
         portable_manifest["npu_conversion"]["report"] = "../reports/rknn_simulator_smoke.json"
     bundle.writestr("models/manifest.json", json.dumps(portable_manifest, indent=2))
+    if night_manifest is not None:
+        bundle.writestr("models/night/manifest.json", json.dumps(night_manifest, indent=2))
     for file, destination in artifacts:
         bundle.write(file, destination)
     bundle.writestr("BUNDLE_STATUS.json", json.dumps({"backend": args.backend, "board_tested": False, "source_manifest": manifest_origin, "dashboard_web_built": True,
                    "source_config": source_config_path.relative_to(ROOT).as_posix() if source_config_path.is_relative_to(ROOT) else source_config_path.name,
                    "config_sha256": source_config.fingerprint(), "automatic_glasses_included": False,
+                   "automatic_night_included": bool(source_config.auto_night),
                    "note": "Software bundle. Preflight and hardware acceptance are still required."}, indent=2))
     conversion = manifest.get("npu_conversion")
     if args.backend == "rknn" and conversion:
@@ -108,6 +131,11 @@ with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as bundle:
             source = ROOT / "reports" / report
             if source.exists():
                 bundle.write(source, "reports/" + report)
+    if args.backend == "rknn" and night_manifest is not None and night_manifest.get("npu_conversion"):
+        n_rep_dir = (night_manifest_path.parent / read_manifest(night_manifest_path)["npu_conversion"]["report"]).resolve().parent
+        bundle.write(night_manifest_path.parent / "npu_probes.npz", "models/night/npu_probes.npz")
+        bundle.write(n_rep_dir / "conversion.json", "reports/rknn_night_conversion.json")
+        bundle.write(n_rep_dir / "simulator.json", "reports/rknn_night_simulator_smoke.json")
     for name in ("reports/dashboard_verification/latest.json", "reports/dashboard_verification/web-browser.json"):
         if (ROOT / name).exists():
             bundle.write(ROOT / name, name)

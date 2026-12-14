@@ -49,6 +49,14 @@ class Config:
     auto_glasses: bool = False
     eyewear_manifest: str | Path = str(ROOT / "models/eyewear_selector/manifest.json")
     glasses_eye_manifest: str | Path = str(ROOT / "models/eye_glasses_adapted/manifest.json")
+    auto_night: bool = False
+    night_manifest: str | Path = str(ROOT / "models/eye_yawn_ab_v2_night/manifest.json")
+    night_enter_brightness: float = 65.0
+    night_exit_brightness: float = 80.0
+    night_confirm_seconds: float = 1.5
+    behavior_analysis: bool = False
+    behavior_alert_escalation: bool = True
+    sequence_model: str | Path | None = None
     monitor: MonitorConfig = field(default_factory=MonitorConfig)
 
     def __post_init__(self):
@@ -56,9 +64,18 @@ class Config:
             self.min_eye_sharpness = self.min_sharpness
         if not isinstance(self.auto_glasses, bool):
             raise ValueError("auto_glasses must be a boolean")
+        if not isinstance(self.auto_night, bool):
+            raise ValueError("auto_night must be a boolean")
+        if not isinstance(self.behavior_analysis, bool) or not isinstance(self.behavior_alert_escalation, bool):
+            raise ValueError("behavior_analysis and behavior_alert_escalation must be booleans")
+        if self.sequence_model is not None:
+            self.sequence_model = str(Path(self.sequence_model).resolve())
+        if self.auto_glasses and self.auto_night:
+            raise ValueError("auto_glasses and auto_night cannot both be enabled")
         # New optional paths stay YAML-safe in existing exporters using asdict.
         self.eyewear_manifest = str(Path(self.eyewear_manifest).resolve())
         self.glasses_eye_manifest = str(Path(self.glasses_eye_manifest).resolve())
+        self.night_manifest = str(Path(self.night_manifest).resolve())
         if self.backend not in ("torch", "onnx", "rknn"):
             raise ValueError("backend must be torch, onnx or rknn")
         if self.rotation_degrees not in (0, 90, 180, 270):
@@ -75,6 +92,14 @@ class Config:
                      "eye_motion_window_seconds", "eye_motion_settle_seconds", "eye_motion_max_shift_ratio", "eye_motion_max_roll_degrees"):
             if not 0 < getattr(self, name) < float("inf"):
                 raise ValueError(f"invalid {name}")
+        for name in ("night_enter_brightness", "night_exit_brightness", "night_confirm_seconds"):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not isfinite(value):
+                raise ValueError(f"invalid {name}")
+        if not 0 < self.night_enter_brightness < self.night_exit_brightness <= 255 or self.night_confirm_seconds <= 0:
+            raise ValueError("invalid auto_night thresholds")
+        if self.auto_night and self.night_enter_brightness <= self.min_brightness:
+            raise ValueError("night_enter_brightness must exceed min_brightness when auto_night is enabled")
         if not 0 <= self.face_margin <= 1 or not 0 < self.detector_confidence <= 1 or not 0 <= self.max_overexposed_ratio <= 1:
             raise ValueError("invalid vision thresholds")
         if self.eye_motion_max_shift_ratio > 1 or self.eye_motion_max_roll_degrees > 90:
@@ -103,8 +128,13 @@ class Config:
             values.pop("eye_roi_mode")
         if self.yawn_roi_mode == "face":
             values.pop("yawn_roi_mode")
-        for key in ("auto_glasses", "eyewear_manifest", "glasses_eye_manifest"):
+        for key in ("auto_glasses", "eyewear_manifest", "glasses_eye_manifest",
+                    "auto_night", "night_manifest", "night_enter_brightness", "night_exit_brightness", "night_confirm_seconds",
+                    "behavior_analysis", "behavior_alert_escalation", "sequence_model"):
             values.pop(key)
+        if self.behavior_analysis:
+            from .behavior_state import behavior_fingerprint
+            values["behavior_analysis"] = behavior_fingerprint(self)
         if self.auto_glasses:
             from .eyewear import read_eyewear_manifest
             from .models import read_manifest
@@ -113,6 +143,22 @@ class Config:
             values["auto_glasses"] = {"selector": selector, "specialist": {
                 "classes": specialist["classes"], "preprocessing": specialist["preprocessing"],
                 "sha256": specialist["artifacts"].get(self.backend, {}).get("sha256")}}
+        if self.auto_night:
+            from .models import read_manifest
+            night_manifest = read_manifest(self.night_manifest)
+            values["auto_night"] = {
+                "enter_brightness": self.night_enter_brightness,
+                "exit_brightness": self.night_exit_brightness,
+                "confirm_seconds": self.night_confirm_seconds,
+                "models": {
+                    name: {
+                        "classes": spec["classes"],
+                        "preprocessing": spec["preprocessing"],
+                        "sha256": spec["artifacts"].get(self.backend, {}).get("sha256"),
+                    }
+                    for name, spec in night_manifest["classifiers"].items()
+                },
+            }
         for key in ("manifest", "log_dir", "headless", "realtime", "max_frames", "serial_port", "serial_baud", "cpu_threads"):
             values.pop(key)
         if self.manifest.exists():
@@ -139,13 +185,13 @@ def load_config(path=None, **overrides):
     monitor = values.pop("monitor", {})
     if not isinstance(monitor, dict):
         raise ValueError("monitor must be a mapping")
-    for key in ("manifest", "log_dir", "eyewear_manifest", "glasses_eye_manifest"):
-        if key in values:
+    for key in ("manifest", "log_dir", "eyewear_manifest", "glasses_eye_manifest", "night_manifest", "sequence_model"):
+        if key in values and values[key] is not None:
             values[key] = (base / values[key]).resolve()
     # CLI paths follow the caller's working directory, YAML paths the YAML directory.
     for key, value in overrides.items():
         if value is not None:
-            values[key] = Path(value).resolve() if key in ("manifest", "log_dir", "eyewear_manifest", "glasses_eye_manifest") else value
+            values[key] = Path(value).resolve() if key in ("manifest", "log_dir", "eyewear_manifest", "glasses_eye_manifest", "night_manifest", "sequence_model") else value
     if "driver_roi" in values:
         values["driver_roi"] = tuple(values["driver_roi"])
     return Config(**values, monitor=MonitorConfig(**monitor))

@@ -53,11 +53,13 @@
       "sources": [
         "driver_monitor/core.py",
         "driver_monitor/eye_events.py",
-        "driver_monitor/eye_motion.py"
+        "driver_monitor/eye_motion.py",
+        "driver_monitor/lighting.py"
       ],
       "tests": [
         "tests/test_monitor.py",
-        "tests/test_camera_events.py"
+        "tests/test_camera_events.py",
+        "tests/test_lighting.py"
       ],
       "related": [
         "vision",

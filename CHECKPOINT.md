@@ -2,8 +2,13 @@
 
 ## Hiện tại
 
-- **AB-V2 Glasses (13/12)**: Mắt fine-tune thêm kính FL3D (`eye_yawn_ab_v2_glasses/`, `fl3d_glasses` test `79,06%→91,56%`, non-glasses không đổi), convert RK3576 RKNN FP16 (`30/30` mắt + `30/30` ngáp PASS, `reports/ab_v2_glasses_20261213/simulator.json`). PC `configs/camera_pc_ab_v2.yaml`; Radxa NPU `configs/camera_radxa_npu_ab_v2.yaml` + `dist/DA2-npu-ab-v2-glasses.zip` (`verify_bundle` PASS kèm web API smoke). Chưa test phần cứng thật trên bo/camera/ESP32.
-- **AB-V2 (13/12)**: Candidate `models/eye_yawn_ab_v2/` (`eye_roi_mode: stable_aligned`, `yawn_roi_mode: mouth_square`, `yawn_strong: 0.80/1.1s`), PC `configs/camera_pc_ab_v2.yaml`, Radxa NPU `configs/camera_radxa_npu_ab_v2.yaml` + `dist/DA2-npu-ab-v2.zip` (`verify_bundle` PASS, simulator 20/20 mắt + 30/30 ngáp). Replay `04_talking`: 2→0 FP; test `yawdd_dash`: 95,58%; mắt `cew`: 100%, `static`: 100%, `roi`: 97,10%. Chưa test camera/bo Radxa thật. Chi tiết: `reports/ab_v2_20261212/REPORT.md`.
+- **RKNN FP16 cho NPU & đóng gói Radxa (14/12)**: Đã convert `models/eye_yawn_ab_v2_night/` sang RK3576 RKNN `FP16` (`rknn-toolkit2==2.3.2`, `float16`, `quantization=none`; simulator parity `30/30` mắt `max_err=0,002504` và `30/30` ngáp `max_err=0,009345` ở `reports/ab_v2_night_20261214/`). Thêm profile `configs/camera_radxa_npu_ab_v2_full.yaml`, hỗ trợ `auto_night` trong `tools/build_radxa_bundle.py` và `tools/verify_bundle.py`. Đóng gói & kiểm tra `dist/DA2-npu-ab-v2-glasses.zip` (23,06 MB) và `dist/DA2-npu-ab-v2-full-20261214.zip` (43,21 MB; `relocation_checksums_passed: true`, `source_configuration_preserved: true`). Chưa thử phần cứng Radxa ROCK 4D + camera + ESP32 thật.
+- **Khử nghiêng đầu YuNet & ROI miệng (14/12)**: Bổ sung dò xoay YuNet thích nghi `(-45, -30, 0, +30, +45)` trong `driver_monitor/vision.py` và xoay khử roll `±55°` cho cả `eye_stable_crops` và `mouth_square_crop` trong `driver_monitor/roi_ab.py` (kèm 3 unit test mới ở `tests/test_roi_ab.py`). Toàn bộ `278` unit test đạt; replay `WIN_20261214_15_09_24_Pro.mp4` (`3.082` frame, `configs/camera_pc_ab_v2_behavior.yaml`): `no_face` `197→0`, `usable` `3.082/3.082`, `UNKNOWN` `60,6%→34,5%`, `NORMAL` `14,8%→29,0%`, `blink_total` `0→17`, ngáp đúng `4/4` (`14,66s`, `40,59s`, `54,06s`, `69,49s`) với `0` ngáp giả (`11,61 FPS`, `18` lần chuyển góc). Clip chuẩn `01_yawn_clear` (`1` ngáp, `3` blink), `04_talking` (`0` ngáp), `05_head_turn` (`0` ngáp) giữ ổn định. Chưa đo trên Radxa/webcam/ESP32 thật.
+- **Tích hợp hành vi nâng cao (14/12)**: Đã tích hợp opt-in Phương án A (`behavior_analysis` ở `driver_monitor/{head_pose.py,gaze_fixation.py,behavior_state.py}`, chia sẻ YuNet + `EyeEvents` không nạp trùng model; hỗ trợ `sequence_model` GRU ONNX), profile `configs/camera_pc_ab_v2_behavior.yaml`, hiển thị `Fixation Risk` & nhãn 4 trạng thái trên overlay và `frontend/web/src/BehaviorPanel.tsx` (ẩn Yaw/Pitch/Roll theo yêu cầu). Chưa test webcam/ESP32 thật.
+- **Báo cáo DOCX hoàn chỉnh (14/12)**: `BaocaoDA/DA2_Bao_cao_hoan_chinh_20261214.docx` (`52` trang, `23` hình gồm schematic/PCB V4 `55,5×65,8 mm` từ KiCad 10 + 2 hình ma trận nhầm lẫn Ch.5, `qa_docx.py` `20/20 PASS`), ảnh `report_assets/report_v2_20261213/`. Không xuất PDF.
+- **Auto-Night PC (13/12)**: Chuyển ngày/đêm cho PC (`auto_night` opt-in ở `driver_monitor/lighting.py` + 3 nút `Tự động/Sáng/Tối` trên web dashboard, nhánh sáng `eye_yawn_ab_v2_glasses/`, nhánh phụ tối+mờ đục `eye_yawn_ab_v2_night/` benchmark `haze_veil` mắt `87,29%`/ngáp `95,88%`, `dark_iso` `85,20%`/`88,75%`). Profile `configs/camera_pc_ab_v2_auto_night.yaml`. Chưa test webcam/ESP32 thật; chưa convert RKNN.
+- **AB-V2 Glasses (13/12)**: Mắt fine-tune kính FL3D (`eye_yawn_ab_v2_glasses/`, `fl3d_glasses` test `79,06%→91,56%`), RK3576 RKNN FP16 (`30/30` mắt + `30/30` ngáp PASS, `reports/ab_v2_glasses_20261213/simulator.json`), `dist/DA2-npu-ab-v2-glasses.zip` (`verify_bundle` PASS). Chưa test bo/camera/ESP32 thật.
+- **AB-V2 (12/12)**: `models/eye_yawn_ab_v2/` (`stable_aligned`, `mouth_square`), `reports/ab_v2_20261212/REPORT.md`, `dist/DA2-npu-ab-v2.zip` (`verify_bundle` PASS).
 
 - NPU cũ: reports/npu_20261207/SCMI_FIX_20261210.md (NPU OK; camera lỗi). KiCad: esp32_buzzer_idf/kicad/devkitc_v4/.
 
@@ -45,45 +50,7 @@
 | [Ranh giới lý thuyết và thiết kế](BaocaoDA/De_cuong/RANH_GIOI_CO_SO_LY_THUYET_VA_THIET_KE.md) | Ghi nội dung dành cho Chương 3–5; chưa chèn vào các chương đó |
 | [Báo cáo đầy đủ](reports/BAO_CAO_GIAM_SAT_BUON_NGU_CHINH_SUA.docx) | Bản 77 trang kèm PDF/Markdown; chưa ghép Chương 1–2 review mới |
 
-- Chương 2 có 15 trang, 7 mục lớn, 27 tiểu mục và 6 mục con về công đoạn; 11 hình, 12 công thức (8 OMML + 4 ảnh công thức), 29 nguồn tham khảo.
-- File giữ cả 7 ảnh nhúng từ bản người dùng gửi. Công thức trích ROI và ký hiệu Laplace đã sửa; không đổi code/model/ngưỡng.
-- Bản Chương 2 cũ để đối chiếu nằm trong `Luu_tru/Bao_cao/`.
-- Nguồn mẫu DOCX: `C:\Users\P1 Gen 5\Downloads\ung-dung-xu-ly-anh-iot-trong-giam-sat-tai-xe-tren-o-to.docx`; đã đọc phần xử lý ảnh, không cần nạp toàn bộ báo cáo mẫu.
-- Nháp/build/QA lần tổ chức lại: `.cache/chapter2-test-flow/`; bằng chứng [chapter2-test-flow](docs/evidence/2026-10-25-chapter2-test-flow.json).
-- Không chạy lại các builder cũ để sửa một mục: chúng chưa phản ánh toàn bộ chỉnh sửa trực tiếp, đặc biệt ảnh mặt mới, và có thể đưa logo OpenCV trở lại.
-
-## Chương 3 đã tạo ngày 25/10/2026
-
-- Feedback mới đã hoàn tất: bỏ PC khỏi sơ đồ, ba đoạn thiết kế và một ô bảng; chỉ giữ Radxa ROCK 4D / RK3576. Bỏ nhãn “Phương án bo”; webcam USB và ESP32-WROOM-32 → ảnh còi buzzer; các nhánh không chồng chữ.
-- Đã cập nhật trực tiếp `BaocaoDA/Chuong3_test.docx`, mở lại bản ghi được trong Word. Bản cuối 14 trang; giữ nguyên 6/6 ảnh khác và Chương 2. Backup trước thay ở .cache/chapter3-radxa-review/Chuong3_test.before-radxa-final.docx.
-- Word Save As PDF + canonical documents renderer; đã xem đủ 14 trang, kiểm lại trang 2 sau khi sửa ô bảng. [Bằng chứng và SHA bản cuối](docs/evidence/2026-10-25-chapter3-radxa-diagram.json); PDF/PNG QA ở .cache/chapter3-radxa-review/. Chỉ sửa tiếp bản hiện hành, không chạy builder cũ.
-- Webcam mới là ảnh tham khảo cùng kiểu vỏ, góc trước, không phải chính tệp người dùng đính kèm; buzzer là ảnh minh họa linh kiện. Không tự bổ sung thông số kỹ thuật camera hoặc kết quả phần cứng.
-
-- Bản hiện hành: `BaocaoDA/Chuong3_test.docx`, 14 trang, 8 mục lớn, 25 tiểu mục, 7 hình và 3 bảng; chưa ghép báo cáo đầy đủ.
-- Hai subagent đề xuất/đánh giá chéo, chọn bố cục B8 tách nhận diện → sự kiện → quyết định. [Đề mục và đánh giá](BaocaoDA/De_cuong/DE_MUC_CHUONG_3_DA_DANH_GIA.md).
-- Chốt ESP32-WROOM-32 theo người dùng, ảnh bo tham khảo Espressif đúng module; sản phẩm nền trắng. Đệm đen letterbox giữ như dữ liệu kỹ thuật.
-- Người dùng đã cho phép công cụ khác draw.io, yêu cầu cao nhất là hình trực quan và mũi tên không chồng. Bản cuối dùng SVG với tuyến nối cố định và PNG độ phân giải cao (hình tổng quan mới 3920 × 2760); nguồn ở `report_assets/chapter3_design_20261025/`.
-- Tái dùng đúng khung mặt đã được cho phép ở Chương 2; minh họa được tính qua Vision/prepare_rgb. Ngáp dùng mặt mở rộng, ảnh xám chỉ đo chất lượng, không đưa Gaussian vào classifier.
-- Thông số theo profile near/medium; không đồng nhất cấu hình camera_pc mặc định. Phân biệt UNKNOWN, blink/cycle, ACK và xác nhận âm thanh thật. Không bổ sung kết quả phần cứng chưa đo.
-- Word Save As PDF + canonical documents rasterizer; đã xem đủ 14 trang cuối. Chương 2 giữ nguyên SHA256. [Bằng chứng](docs/evidence/2026-10-25-chapter3-design.json).
-
-## Đề mục Chương 4 ngày 25/10/2026
-
-- [Đề mục đề xuất](BaocaoDA/De_cuong/DE_MUC_CHUONG_4_DE_XUAT.md): Thi công và triển khai hệ thống, 7 mục lớn và 23 tiểu mục; nối tiếp bản Chương 3 chỉ dùng Radxa.
-- Trình tự: chuẩn bị → lắp ráp → dữ liệu/huấn luyện → phần mềm giám sát/cảnh báo → web → triển khai Radxa → vận hành. Độ chính xác/FPS/độ trễ thuộc Chương 5; bước chưa làm giữ trống.
-- Chưa chèn nội dung hoặc sửa Word; đề mục chưa được người dùng chốt. Giữ Chương 2–3 và các hình đã chỉnh.
-
-## Hình 2-2 mới nhất
-
-- Đã thay logo OpenCV bằng cặp ảnh khuôn mặt trích từ video tự thu thập và kết quả làm mờ Gaussian thật, theo yêu cầu trực tiếp của người dùng.
-- Chú thích: “Hình 2-2. Ảnh khuôn mặt trước và sau làm mờ Gaussian. Nguồn: video tự thu thập.”
-- Ảnh dùng trong Word: `report_assets/chapter2_user_face_20261025/figure_2_2_face_gaussian.jpg`.
-- Nguồn/khung hình/tham số cụ thể ở [chapter2-face-illustration](docs/evidence/2026-10-25-chapter2-face-illustration.json). Không nhúng thêm ảnh/video cá nhân khác vào bàn giao.
-- Ảnh trái/phải dùng cùng một crop; phải được tính bằng OpenCV GaussianBlur, kernel 73×73, sigma 12. Đây là tham số minh họa, không phải cấu hình runtime.
-- Chỉ một hình và một chú thích thay đổi; toàn bộ lời văn khác và 14 ảnh nhúng còn lại được giữ. Video/dataset gốc không sửa.
-- Backup trước sửa ảnh: `.cache/report-face-illustration/Chuong2_test.before-face.docx`; khung gốc/crop/QA ở cùng thư mục cache.
-- Word xuất bản sao sang PDF, canonical documents renderer tạo PNG: đã xem trang 3–5; 12 trang còn lại trùng từng pixel với bản đã review đầy đủ.
-- SHA256 `Chuong2_test.docx` khớp bằng chứng thay ảnh; bản QA 15 trang.
+- Nháp Chương 2–3 cũ ngày 25/10/2026 và ảnh mặt minh họa `Hình 2-2` (`report_assets/chapter2_user_face_20261025/figure_2_2_face_gaussian.jpg`): đã ghép và chuẩn hóa thành `DA2_Bao_cao_hoan_chinh_20261214.docx`; không chạy lại builder cũ; bằng chứng lưu tại [chapter2-test-flow](docs/evidence/2026-10-25-chapter2-test-flow.json), [chapter2-face-illustration](docs/evidence/2026-10-25-chapter2-face-illustration.json), [chapter3-design](docs/evidence/2026-10-25-chapter3-design.json), [chapter3-radxa-diagram](docs/evidence/2026-10-25-chapter3-radxa-diagram.json) và [Đề mục C4](BaocaoDA/De_cuong/DE_MUC_CHUONG_4_DE_XUAT.md).
 
 ## Phân biệt thuật toán và những điểm còn cần review
 

@@ -1,6 +1,7 @@
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {AlertMemory, ApiClient, appendSample, chartSegments, label, LiveConnection, normalizeServer, numberText, percent, probabilitySignals, sourceLabel, stateLabels, timeText} from '@driver-monitor/shared';
-import type {Connection, Event, MonitorSnapshot, Session} from '@driver-monitor/shared';
+import type {Connection, Event, LightingMode, MonitorSnapshot, Session} from '@driver-monitor/shared';
+import {BehaviorPanel} from './BehaviorPanel';
 
 type Tab = 'monitor' | 'history' | 'connection';
 function savedConnection(): Connection | null {try {return JSON.parse(sessionStorage.getItem('dm-connection') || 'null');} catch {return null;}}
@@ -77,14 +78,31 @@ function Connect({current,onConnect,onDisconnect}:{current:Connection|null;onCon
 function Monitor({api,snapshot,samples,onConnect}:{api:ApiClient|null;snapshot:MonitorSnapshot|null;samples:MonitorSnapshot[];onConnect:()=>void}) {
   const state = snapshot?.state || 'UNKNOWN';
   const stale = !snapshot?.connected;
+  const lighting = snapshot?.lighting;
+  const [pendingMode, setPendingMode] = useState<LightingMode | null>(null);
+  const [modeError, setModeError] = useState('');
+  const activeMode = pendingMode ?? lighting?.mode ?? 'auto';
+  async function switchLightingMode(mode: LightingMode) {
+    if (!api || pendingMode !== null) return;
+    setPendingMode(mode); setModeError('');
+    try {
+      await api.setLightingMode(mode);
+    } catch (err) {
+      setModeError(err instanceof Error ? err.message : 'Không đổi được chế độ model');
+    } finally {
+      setPendingMode(null);
+    }
+  }
   return <>
     <section data-sequence={snapshot?.sequence} data-source-utc={snapshot?.utc} data-fresh={!stale} className={`state-strip ${state.toLowerCase()} ${stale?'stale':''}`}><div className="state-icon">{state==='NORMAL'?'✓':state==='UNKNOWN'?'?':'!'}</div><div><span className="card-kicker">TRẠNG THÁI TÀI XẾ</span><h2 data-testid="state-label">{stateLabels[state]}</h2><p>{snapshot?.reasons.length?snapshot.reasons.map(label).join(' · '):snapshot?.lifecycle==='finished'?'Phiên đã kết thúc':snapshot?.lifecycle==='initializing'?'Đang khởi động camera và model':stale?'Đang chờ dữ liệu mới từ máy xử lý':'Quan sát chưa có bằng chứng cảnh báo'}</p></div><div className="state-code"><strong>{state}</strong><small>{snapshot?sourceLabel(snapshot.source_kind):'Chưa có phiên'}</small>{snapshot && <span>{timeText(snapshot.utc)}</span>}</div></section>
     {!api && <div className="notice">Kết nối máy chủ để bắt đầu theo dõi. <button className="text-button" onClick={onConnect}>Mở kết nối →</button></div>}
+    {modeError && <div className="notice" role="status">{modeError}</div>}
     <div className={`monitor-grid ${stale?'stale-data':''}`}>
-      <section className="card camera-card"><div className="card-head"><h2>Camera tài xế</h2><span className="tag">{snapshot?.source_kind==='video'?'PHÁT LẠI':'CAMERA'}</span></div><Preview api={api} connected={!stale}/><div className="camera-meta"><span><i className={!stale?'dot online':'dot'}/>{snapshot?.lifecycle==='running'?'Phiên đang chạy':label(snapshot?.lifecycle || 'unavailable')}</span><span>AI {numberText(snapshot?.performance.fps)} FPS · {numberText(snapshot?.performance.latency_ms,0)} ms</span></div></section>
+      <section className="card camera-card"><div className="card-head"><h2>Camera tài xế</h2><div className="camera-head-actions">{lighting?.available && <div className="mode-switch" role="group" aria-label="Chế độ model sáng tối">{([['auto','Tự động'],['day','Sáng'],['night','Tối']] as const).map(([value,text])=><button key={value} type="button" className={`${activeMode===value?'active':''} ${value}`} aria-pressed={activeMode===value} disabled={!api || stale || pendingMode!==null} onClick={()=>switchLightingMode(value)}>{text}</button>)}</div>}<span className="tag">{snapshot?.source_kind==='video'?'PHÁT LẠI':'CAMERA'}</span></div></div><Preview api={api} connected={!stale}/><div className="camera-meta"><span><i className={!stale?'dot online':'dot'}/>{snapshot?.lifecycle==='running'?'Phiên đang chạy':label(snapshot?.lifecycle || 'unavailable')}</span>{lighting?.available && <span>Model: {lighting.branch==='night'?'Tối':'Sáng'}{activeMode==='auto'?' (tự động)':' (chọn tay)'}</span>}<span>AI {numberText(snapshot?.performance.fps)} FPS · {numberText(snapshot?.performance.latency_ms,0)} ms</span></div></section>
       <section className="card signal-card"><div className="card-head"><h2>Tín hiệu nhận diện</h2><span className="tag">60 GIÂY</span></div><Chart samples={samples}/><p className="helper">Cùng trục thời gian, thang 0–100%. Khoảng trống biểu thị dữ liệu thiếu; ngáp đã lọc tại runtime.</p></section>
     </div>
     <div className={`metrics-grid ${stale?'stale-data':''}`}><Metric label="CHỚP HAI MẮT" value={String(snapshot?.counts.blink_total ?? '—')} unit="lần trong phiên" detail={`${snapshot?.counts.blink_5s ?? '—'} lần / cửa sổ 5 giây`}/><Metric label="NGÁP ĐÃ XÁC NHẬN" value={String(snapshot?.counts.yawn_60s ?? '—')} unit="lần / 60 giây" detail={`P thô: ${percent(snapshot?.probabilities.yawn_raw)}`}/><Metric label="CHẤT LƯỢNG ẢNH" value={snapshot?label(snapshot.quality.image):'—'} unit="" detail={`Vùng mắt: ${label(snapshot?.quality.eyes || 'unavailable')}`}/><Metric label="ĐỘ TRỄ XỬ LÝ" value={numberText(snapshot?.performance.latency_ms,0)} unit="ms / frame" detail={`${numberText(snapshot?.performance.fps)} FPS`}/></div>
+    <BehaviorPanel snapshot={snapshot} stale={stale}/>
     <Devices snapshot={snapshot}/>
   </>;
 }

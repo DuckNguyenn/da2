@@ -123,3 +123,35 @@ class ApiTests(unittest.TestCase):
                 self.assertEqual(exported.status_code, 200)
                 self.assertIn("UNKNOWN", exported.text)
                 self.assertEqual(client.get("/api/v1/sessions/missing/events", headers=headers).status_code, 404)
+
+    def test_lighting_mode_endpoint_auth_conflict_validation_and_cors(self):
+        with tempfile.TemporaryDirectory() as directory:
+            headers = {"Authorization": "Bearer test-code"}
+            hub_off = LiveHub(queue.Queue(4), queue.Queue(1), SimpleNamespace(value=0))
+            with TestClient(create_app(directory, "test-code", hub_off)) as client:
+                self.assertEqual(client.post("/api/v1/lighting-mode", json={"mode": "night"}).status_code, 401)
+                self.assertEqual(client.post("/api/v1/lighting-mode", headers=headers, json={"mode": "night"}).status_code, 409)
+
+            mode_var = SimpleNamespace(value=0)
+            hub_on = LiveHub(queue.Queue(4), queue.Queue(1), SimpleNamespace(value=0), clock=lambda: 100.,
+                             lighting_mode=mode_var, lighting_available=True)
+            hub_on.latest = {"state": "NORMAL", "lifecycle": "running",
+                             "quality": {"metrics": {"lighting_branch": "day"}}}
+            hub_on.received = 100.
+            with TestClient(create_app(directory, "test-code", hub_on)) as client:
+                preflight = client.options(
+                    "/api/v1/lighting-mode",
+                    headers={"Origin": "http://127.0.0.1:8765",
+                             "Access-Control-Request-Method": "POST",
+                             "Access-Control-Request-Headers": "Authorization, Content-Type"},
+                )
+                self.assertEqual(preflight.status_code, 200)
+                self.assertIn("POST", preflight.headers.get("access-control-allow-methods", ""))
+
+                res = client.post("/api/v1/lighting-mode", headers=headers, json={"mode": "night"})
+                self.assertEqual(res.status_code, 200)
+                self.assertEqual(mode_var.value, 2)
+                self.assertEqual(res.json()["mode"], "night")
+                snap = client.get("/api/v1/status", headers=headers).json()
+                self.assertEqual(snap["lighting"], {"available": True, "mode": "night", "branch": "day"})
+                self.assertEqual(client.post("/api/v1/lighting-mode", headers=headers, json={"mode": "sunset"}).status_code, 422)

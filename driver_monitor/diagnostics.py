@@ -50,6 +50,18 @@ def preflight_report(config, output):
                 checks[name] = "checksum_ok"
             except (OSError, ValueError, KeyError) as exc:
                 checks[name] = str(exc)
+    if config.auto_night:
+        try:
+            night_manifest = read_manifest(config.night_manifest)
+            validate_config_manifest_roi(config, night_manifest)
+            for name, spec in night_manifest["classifiers"].items():
+                try:
+                    artifact_path(config.night_manifest, spec["artifacts"][config.backend])
+                    checks[f"night_{name}"] = "checksum_ok"
+                except (OSError, ValueError, KeyError) as exc:
+                    checks[f"night_{name}"] = str(exc)
+        except (OSError, ValueError, KeyError) as exc:
+            checks["night_manifest"] = str(exc)
     board_matches = "rk3576" in (system.get("board_compatible") or "").lower()
     runtime_libraries = {}
     for path in ("/usr/lib/librknnrt.so", "/usr/lib/aarch64-linux-gnu/librknnrt.so", "/usr/local/lib/librknnrt.so"):

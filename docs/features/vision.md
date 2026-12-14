@@ -15,6 +15,8 @@ cách hai mắt; face margin 10%. Xem YAML/manifest để xác nhận giá trị
 - Hệ thống không tái tạo chi tiết mắt đã mất vì khoảng cách xa bằng cách resize lên 224×224.
 - Overlay giữ khung mặt/mắt, không gắn R/L lên camera; nhãn bên trong dữ liệu không đồng nghĩa
   với vị trí trái/phải trên màn hình khi ảnh bị mirror.
+- Khi đầu nghiêng mạnh (`20°–45°`), `Vision` dò xoay thích nghi theo các góc `(-45, -30, 0, +30, +45)` trên ảnh detector và ghi `detector_rotation_degrees` vào metrics; frame thẳng mặt có `confidence >= 0,91` và `ambiguous_faces` vẫn giữ đường nhanh `1` lần gọi YuNet.
+- `eye_stable_crops` và `mouth_square_crop` trong `driver_monitor/roi_ab.py` cùng xoay khử roll tới `±55°` quanh hai tâm mắt để giữ mắt và miệng dựng thẳng theo đầu.
 
 ## Profile giảm chặn chuyển động đang thử nghiệm
 

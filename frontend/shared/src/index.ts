@@ -1,4 +1,7 @@
 export type DriverState = 'NORMAL' | 'WARNING' | 'ALERT' | 'UNKNOWN';
+export type BehaviorState4 = 'NORMAL_BLINK' | 'CUMULATIVE_FATIGUE' | 'MICROSLEEP_CLOSED' | 'MICROSLEEP_OPEN' | 'UNKNOWN';
+export type LightingMode = 'auto' | 'day' | 'night';
+export interface LightingControl {available: boolean; mode: LightingMode; branch: 'day' | 'night' | null;}
 export interface MonitorSnapshot {
   schema_version: 1; session_id: string; sequence: number; utc: string; source_timestamp: number | null;
   source_kind: 'camera' | 'video' | 'unknown'; source: string; backend: string | null;
@@ -9,6 +12,7 @@ export interface MonitorSnapshot {
   quality: {image: string; eyes: string; metrics: Record<string, number | string | null>};
   performance: {fps: number | null; latency_ms: number | null; processing_ms: number | null};
   devices: {camera: Device; models: Device; esp32: Device & {configured: boolean; ack_age_seconds: number | null}};
+  lighting?: LightingControl;
 }
 export interface Device {state: string; error: string | null}
 export interface Session {
@@ -21,14 +25,24 @@ export interface Page<T> {items: T[]; next_offset: number | null}
 export interface Connection {server: string; token: string}
 
 export const stateLabels: Record<DriverState, string> = {NORMAL: 'Bình thường', WARNING: 'Cần chú ý', ALERT: 'Cảnh báo', UNKNOWN: 'Chưa xác định'};
+export const behaviorStateLabels: Record<BehaviorState4, string> = {
+  NORMAL_BLINK: 'Tỉnh táo · Chớp mắt tự nhiên',
+  CUMULATIVE_FATIGUE: 'Mệt mỏi tích lũy',
+  MICROSLEEP_CLOSED: 'Ngủ gật vi mô · Nhắm mắt',
+  MICROSLEEP_OPEN: 'Ngủ gật vi mô · Giấc ngủ trắng',
+  UNKNOWN: 'Chưa xác định',
+};
 const labels: Record<string, string> = {
   prolonged_eye_closure: 'Hai mắt nhắm kéo dài', frequent_yawning: 'Ngáp nhiều lần', increased_blinking: 'Chớp mắt tăng',
   eyes_closed_too_long: 'Hai mắt nhắm kéo dài', blink_rate_increasing: 'Chớp mắt tăng', recovering: 'Đang xác nhận hồi phục',
+  head_droop: 'Cúi gục đầu kéo dài', drowsy_nodding: 'Đầu gật gù nhiều lần', head_nodding_warning: 'Phát hiện gật đầu sớm',
+  gaze_fixation_microsleep: 'Nhìn trừng trừng · Giấc ngủ trắng', gaze_fixation_warning: 'Ánh nhìn đứng yên bất thường',
   invalid_probabilities: 'Xác suất chưa hợp lệ', driver_changed: 'Vị trí tài xế thay đổi',
   blurry: 'Ảnh mờ', dark: 'Thiếu sáng', no_face: 'Không thấy mặt', multiple_faces: 'Nhiều khuôn mặt',
   uncertain_eyes: 'Mắt chưa xác định', stale_frame: 'Frame quá cũ', frame_gap: 'Gián đoạn frame',
   eye_motion: 'Đầu đang chuyển động', eye_motion_settling: 'Chờ góc mặt ổn định', eye_quality: 'Mắt chưa đủ rõ',
   eye_model_changed: 'Đang xác nhận lại trạng thái mắt', head_motion: 'Chờ góc mặt ổn định',
+  lighting_routing_enabled: 'Bật chuyển model sáng/tối', lighting_model_changed: 'Đang chuyển model sáng/tối',
   eyewear_fault: 'Nhận diện kính gặp lỗi; đang dùng nhánh mắt gốc', eye_routing_enabled: 'Bật tự nhận kính',
   camera_timeout: 'Camera không trả ảnh', camera_error: 'Lỗi camera', runtime_fault: 'Lỗi xử lý',
   usable: 'Đủ chất lượng', unavailable: 'Chưa có dữ liệu', overexposed: 'Cháy sáng', face_too_small: 'Mặt quá nhỏ',
@@ -76,18 +90,20 @@ export class ApiClient {
     if(!response.ok || sequence===null)throw new Error('Camera chưa có ảnh mới');
     return {uri,sequence};
   }
-  async request<T>(path: string, text = false): Promise<T> {
+  async request<T>(path: string, text = false, init?: RequestInit): Promise<T> {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 8000);
+    const headers = init?.body ? {...this.headers, 'Content-Type': 'application/json'} : this.headers;
     try {
-      const response = await fetch(`${this.server}/api/v1/${path}`, {headers: this.headers, signal: controller.signal, cache: 'no-store'}).catch(()=>{
+      const response = await fetch(`${this.server}/api/v1/${path}`, {...init, headers, signal: controller.signal, cache: 'no-store'}).catch(()=>{
         throw new Error(`Không kết nối được ${this.server}${controller.signal.aborted?' trong 8 giây':''}. Kiểm tra serve trên PC, cùng Wi-Fi và quyền truy cập mạng cục bộ.`);
       });
-      if (!response.ok) throw new Error(response.status === 401 ? 'Mã kết nối không hợp lệ' : `Yêu cầu thất bại (${response.status})`);
+      if (!response.ok) throw new Error(response.status === 401 ? 'Mã kết nối không hợp lệ' : response.status === 409 ? 'Chế độ chuyển model sáng/tối chưa được bật trong phiên này' : `Yêu cầu thất bại (${response.status})`);
       return await (text ? response.text() : response.json()) as T;
     } finally {clearTimeout(timeout);}
   }
   status() {return this.request<MonitorSnapshot | null>('status');}
+  setLightingMode(mode: LightingMode) {return this.request<LightingControl>('lighting-mode', false, {method: 'POST', body: JSON.stringify({mode})});}
   sessions(query = '') {return this.request<Page<Session>>(`sessions${query}`);}
   session(id: string) {return this.request<Session>(`sessions/${encodeURIComponent(id)}`);}
   series(id: string, offset = 0) {return this.request<Page<MonitorSnapshot>>(`sessions/${encodeURIComponent(id)}/series?offset=${offset}`);}

@@ -21,14 +21,33 @@ from .config import ROOT
 from .dashboard_data import utc_now
 from .dashboard_history import HistoryIndex
 from .dashboard_transport import DashboardPublisher
+from .lighting import LIGHTING_MODE_CODES, LIGHTING_MODE_NAMES
 
 
 class LiveHub:
-    def __init__(self, statuses, frames, demand, clock=time.monotonic):
+    def __init__(self, statuses, frames, demand, clock=time.monotonic, lighting_mode=None, lighting_available=False):
         self.statuses, self.frames, self.demand, self.clock = statuses, frames, demand, clock
+        self.lighting_mode, self.lighting_available = lighting_mode, bool(lighting_available)
         self.latest = self.preview = None
         self.received = 0.
         self.preview_changed = asyncio.Event()
+
+    def get_lighting_mode(self):
+        if self.lighting_mode is None:
+            return "auto"
+        return LIGHTING_MODE_NAMES.get(int(self.lighting_mode.value), "auto")
+
+    def set_lighting_mode(self, mode):
+        if mode not in LIGHTING_MODE_CODES:
+            raise ValueError("Chế độ phải là auto, day hoặc night")
+        if self.lighting_mode is not None:
+            self.lighting_mode.value = LIGHTING_MODE_CODES[mode]
+
+    def lighting_state(self):
+        quality = (self.latest or {}).get("quality") or {}
+        metrics = quality.get("metrics") if isinstance(quality, dict) else {}
+        branch = metrics.get("lighting_branch") if isinstance(metrics, dict) else None
+        return {"available": self.lighting_available, "mode": self.get_lighting_mode(), "branch": branch}
 
     def drain(self):
         for channel, name in ((self.statuses, "latest"), (self.frames, "preview")):
@@ -49,7 +68,8 @@ class LiveHub:
             return None
         age = max(0., self.clock() - self.received)
         return dict(self.latest, age_ms=round(age * 1000, 1),
-                    connected=age <= 2 and self.latest["lifecycle"] == "running")
+                    connected=age <= 2 and self.latest["lifecycle"] == "running",
+                    lighting=self.lighting_state())
 
     def frame(self):
         self.demand.value = self.clock() + 1.0
@@ -116,7 +136,7 @@ def create_app(log_dir, token, hub, web_dir=None):
     app = FastAPI(title="Driver Monitor LAN", version="1.0.0", lifespan=lifespan,
                   docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(CORSMiddleware, allow_origin_regex=r"http://(?:localhost|127\.0\.0\.1|192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})(?::\d{1,5})?",
-                       allow_methods=["GET", "HEAD"], allow_headers=["Authorization"], expose_headers=["X-Frame-Sequence", "X-Frame-Age-Ms"])
+                       allow_methods=["GET", "HEAD", "POST"], allow_headers=["Authorization", "Content-Type"], expose_headers=["X-Frame-Sequence", "X-Frame-Age-Ms"])
     app.state.history, app.state.hub = history, hub
 
     def check_token(value):
@@ -144,6 +164,24 @@ def create_app(log_dir, token, hub, web_dir=None):
     @app.get("/api/v1/health", dependencies=guarded)
     def health():
         return {"utc": utc_now(), "history_errors": history.errors, "read_only": True}
+
+    @app.get("/api/v1/lighting-mode", dependencies=guarded)
+    def lighting_mode_status():
+        return hub.lighting_state()
+
+    @app.post("/api/v1/lighting-mode", dependencies=guarded)
+    async def set_lighting_mode(request: Request):
+        if not hub.lighting_available:
+            raise HTTPException(409, "Chế độ chuyển model sáng/tối chưa được bật trong phiên này")
+        try:
+            body = await request.json()
+        except (ValueError, TypeError):
+            raise HTTPException(422, "Dữ liệu JSON không hợp lệ")
+        mode = body.get("mode") if isinstance(body, dict) else None
+        if mode not in LIGHTING_MODE_CODES:
+            raise HTTPException(422, "Chế độ phải là auto, day hoặc night")
+        hub.set_lighting_mode(mode)
+        return hub.lighting_state()
 
     @app.get("/api/v1/sessions", dependencies=guarded)
     def sessions(limit: int = Query(50, ge=1, le=1000), offset: int = Query(0, ge=0),
@@ -229,11 +267,11 @@ def create_app(log_dir, token, hub, web_dir=None):
     return app
 
 
-def _worker(config, source, duration, statuses, frames, demand, stop_event, preview_fps):
+def _worker(config, source, duration, statuses, frames, demand, stop_event, preview_fps, lighting_mode=None):
     from .runtime import run
     publisher = DashboardPublisher(statuses, frames, demand, preview_fps=preview_fps)
     try:
-        run(config, source, duration, publisher, stop_event)
+        run(config, source, duration, publisher, stop_event, lighting_mode=lighting_mode)
     except Exception:
         pass  # runtime persisted/published the failure; API remains available for history
     finally:
@@ -279,10 +317,11 @@ def _serve_bound(config, source, duration, host, port, preview_fps, listener):
     context = mp.get_context("spawn")
     statuses, frames = context.Queue(4), context.Queue(1)
     demand, stop_event = context.Value("d", 0., lock=False), context.Event()
+    lighting_mode = context.Value("i", 0, lock=False)
     token = connection_token(config.log_dir)
-    hub = LiveHub(statuses, frames, demand)
+    hub = LiveHub(statuses, frames, demand, lighting_mode=lighting_mode, lighting_available=bool(config.auto_night))
     app = create_app(config.log_dir, token, hub)
-    process = context.Process(target=_worker, args=(config, source, duration, statuses, frames, demand, stop_event, preview_fps), name="driver-monitor-inference")
+    process = context.Process(target=_worker, args=(config, source, duration, statuses, frames, demand, stop_event, preview_fps, lighting_mode), name="driver-monitor-inference")
     address = host
     if host == "0.0.0.0":
         try:

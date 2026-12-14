@@ -15,12 +15,14 @@ from .models import Classifier, read_manifest, sha256, validate_config_manifest_
 from .overlay import draw_overlay
 from .vision import Vision, orient_frame
 from .eyewear import EyeRouter, read_eyewear_manifest
+from .lighting import LightingRouter
+from .behavior_state import BehaviorAnalyzer, behavior_step
 
 
-def run(config, source, duration=0.0, observer=None, stop_event=None):
+def run(config, source, duration=0.0, observer=None, stop_event=None, lighting_mode=None):
     monitor = Monitor(config.monitor)
     classifiers = []
-    capture = sink = journal = router = None
+    capture = sink = journal = router = light_router = behavior_analyzer = None
     stopped = False
     old_handlers = {}
     def publish(method, *args):
@@ -72,6 +74,12 @@ def run(config, source, duration=0.0, observer=None, stop_event=None):
         if config.auto_glasses:
             router = EyeRouter(eye, config)
             classifiers.append(router)
+        if config.auto_night:
+            light_router = LightingRouter(eye, yawn, config, mode_control=lighting_mode)
+            classifiers.append(light_router)
+        if config.behavior_analysis:
+            behavior_analyzer = BehaviorAnalyzer(config)
+            classifiers.append(behavior_analyzer)
         # Warm-up before opening capture, so startup cannot fabricate stale evidence.
         sample = np.zeros((224, 224, 3), np.uint8)
         eye.predict(sample)
@@ -82,6 +90,16 @@ def run(config, source, duration=0.0, observer=None, stop_event=None):
                           specialist=read_manifest(config.glasses_eye_manifest)["classifiers"]["eye"],
                           original=read_manifest(config.manifest)["classifiers"]["eye"],
                           yawn_model_preserved=True)
+        if light_router:
+            light_router.warmup(sample)
+            journal.event(
+                "lighting_routing_enabled",
+                enter_brightness=config.night_enter_brightness,
+                exit_brightness=config.night_exit_brightness,
+                confirm_seconds=config.night_confirm_seconds,
+                day=read_manifest(config.manifest)["classifiers"],
+                night=read_manifest(config.night_manifest)["classifiers"],
+            )
         sink = SerialAlertSink(config.serial_port, config.serial_baud, freshness=config.monitor.max_frame_gap_seconds) if config.serial_port else NullAlertSink()
         capture = Capture(source, config.width, config.height)
         journal.event("session_start", **{"source": str(source), "live": capture.live, "backend": config.backend,
@@ -107,6 +125,10 @@ def run(config, source, duration=0.0, observer=None, stop_event=None):
                 status = monitor.update(missing)
                 if router:
                     router.gate.reset()
+                if light_router:
+                    light_router.gate.reset()
+                if behavior_analyzer:
+                    behavior_analyzer.reset()
                 last_timestamp = t
                 journal.event("camera_fault", **asdict(status))
                 publish("record", {**asdict(status), "observation": asdict(missing), "error": capture.error})
@@ -129,7 +151,7 @@ def run(config, source, duration=0.0, observer=None, stop_event=None):
             result = vision.observe(packet.image, timestamp=packet.timestamp)
             result.metrics.update(frame_width=int(packet.image.shape[1]), frame_height=int(packet.image.shape[0]))
             left = right = mouth = None
-            selected_eye = eye
+            selected_eye, selected_yawn, light_route = eye, yawn, None
             if router:
                 previous_error = router.error
                 selected_eye, route = router.select(result, packet.timestamp)
@@ -139,14 +161,31 @@ def run(config, source, duration=0.0, observer=None, stop_event=None):
                 if route.changed:
                     journal.event("eye_model_changed", timestamp=packet.timestamp, branch=route.branch,
                                   eyewear_probability=route.probability, error=router.error)
-            if result.quality == "usable":
+            if light_router:
+                selected_eye, selected_yawn, light_route = light_router.select(result, packet.timestamp)
+                if light_route.changed:
+                    journal.event(
+                        "lighting_model_changed",
+                        timestamp=packet.timestamp,
+                        branch=light_route.branch,
+                        mode=light_route.mode,
+                        brightness=light_route.brightness,
+                    )
+            obs_quality = result.quality
+            obs_eye_quality = result.eye_quality
+            if light_route and light_route.changed and result.quality == "usable":
+                # Interrupt both eye timers and yawn EMA for one transition frame across model switches.
+                obs_quality = "lighting_model_changed"
+                obs_eye_quality = "lighting_model_changed"
+            elif obs_quality == "usable":
                 left, right = (selected_eye.predict(crop) for crop in result.crops[:2])
-                mouth = yawn.predict(result.crops[2])
+                mouth = selected_yawn.predict(result.crops[2])
             decision = time.monotonic()
             age = decision - packet.acquired_at if capture.live else 0.0
-            obs = Observation(packet.timestamp, left, right, mouth, result.quality, age, result.track_changed,
-                              result.eye_quality)
-            status = monitor.update(obs)
+            obs = Observation(packet.timestamp, left, right, mouth, obs_quality, age, result.track_changed,
+                              obs_eye_quality)
+            status = behavior_step(behavior_analyzer, packet.image, result, obs, monitor.update(obs),
+                                   config.behavior_alert_escalation)
             sink.set_alert(status.alert, status.reasons)
             last_timestamp = packet.timestamp
             if first_timestamp is None:
